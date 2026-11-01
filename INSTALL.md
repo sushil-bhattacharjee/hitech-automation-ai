@@ -171,6 +171,28 @@ Then **log out and back in** (a new terminal tab is not enough; `newgrp
 docker` works for the current shell only). Verify: `docker ps` must print an
 empty table with no permission error.
 
+### 3.1a Company network that inspects HTTPS (Netskope, Zscaler …)
+
+If the build stops at `pip install` with `CERTIFICATE_VERIFY_FAILED ... self-signed
+certificate in certificate chain`, your network shows its own certificate for every HTTPS
+site. Check, on the host:
+
+```bash
+openssl s_client -connect pypi.org:443 </dev/null 2>/dev/null | grep -m1 "i:"
+ls /usr/local/share/ca-certificates/
+```
+
+An issuer like `goskope.com` / `Zscaler` / your company name confirms it. Copy the company
+root certificate (the `.crt` IT installed on your PC) into `docker/extra-ca/`, then build as
+in 3.2:
+
+```bash
+cp /usr/local/share/ca-certificates/<company-root>.crt ~/hitech-automation-ai/docker/extra-ca/
+```
+
+The image then trusts it for the build (apt, pip, Ansible Galaxy, Terraform, git) and for the
+running app. Your `.crt` is never committed, so `git pull` keeps it.
+
 ### 3.2 Build and start
 
 ```bash
@@ -237,6 +259,8 @@ rm -rf ~/.hitech_automation_ai                   # ONLY if you want state gone t
 | devices.yaml rejected / odd behavior | mixed flat + pyATS formats, duplicate `name:` values, or multiple `default: true` — one format, unique names, one default |
 | Env-var credentials not resolving (systemd) | vars must be in the service env: `EnvironmentFile=` in the unit, then daemon-reload + restart — .bashrc does not apply |
 | Env-var credentials not resolving (Docker) | add `env_file:` to the compose service pointing at a chmod-600 file |
+| `CERTIFICATE_VERIFY_FAILED ... self-signed certificate in certificate chain` (pip, Docker build) | company network inspects HTTPS → Docker: §3.1a. venv: `pip config set global.cert /etc/ssl/certs/ca-certificates.crt` (the host's list, which has the company root), then pip again |
+| `Failed to disable unit ... does not exist` while uninstalling Method A | the service was never created (§2.4 not done) — harmless, carry on with the `rm` lines |
 | Port 7071 already in use | the other install method is still running — stop/disable it (see §0) |
 | UI up but device connects fail | host cannot reach the lab subnet — `ping 192.168.89.71` first; DUP! ICMP replies from the CML bridge are harmless |
 | AI panels report missing packages | intentional — install the AI extras (§2.2) or rebuild with WITH_AI=1 (§3.2) |

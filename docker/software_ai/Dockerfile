@@ -5,6 +5,17 @@
 #
 FROM python:3.11-slim
 
+# v1.62.3 company networks that inspect HTTPS (Netskope, Zscaler …): every *.crt in
+# docker/extra-ca/ is trusted — by apt, pip, ansible-galaxy, the Terraform download, git and
+# the running app. An empty folder changes nothing (see docker/extra-ca/README.md).
+COPY docker/extra-ca/ /usr/local/share/ca-certificates/extra/
+RUN update-ca-certificates
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    PIP_CERT=/etc/ssl/certs/ca-certificates.crt \
+    CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt
+
 # git        : the YANG "Git import" does sparse clones
 # ssh client : netmiko / SCP import
 # curl       : the RESTCONF "curl" run mode

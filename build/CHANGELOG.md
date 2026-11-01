@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## hitech_automation_ai.1.62.3 — 2026-11-02
+
+### Added
+- **Docker on company networks that inspect HTTPS** (Netskope, Zscaler …): put the company root
+  certificate in `docker/extra-ca/` and the image trusts it — for the build (apt, pip, Ansible Galaxy,
+  Terraform, git) and the running app. Before, the build stopped at `pip install` with
+  `CERTIFICATE_VERIFY_FAILED`. INSTALL.md §3.1a; an empty folder changes nothing.
+
 ## hitech_automation_ai.1.62.2 — 2026-11-01
 
 ### Added
