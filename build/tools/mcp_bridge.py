@@ -58,27 +58,40 @@ MAX_RESULT_CHARS = 12_000
 MAX_DESC_CHARS = 900          # every tool description is sent with every request
 
 # What the agent may use. Everything else cml-mcp offers is never shown to the model.
+# 1.66.0: the full cml-mcp set (each user only ever reaches their OWN per-lab CML, which is
+# rebuilt from the golden image for every lab), except CML users, groups and lab permissions.
 READ_TOOLS = {
     "get_cml_labs", "get_cml_lab_by_title", "get_nodes_for_cml_lab", "get_all_links_for_lab",
     "get_interfaces_for_node", "get_console_log", "get_cml_status", "get_cml_information",
     "check_packet_capture_status", "get_captured_packet_overview",
+    "download_lab_topology", "get_annotations_for_cml_lab",
+    "get_cml_node_definitions", "get_node_definition_detail", "get_cml_statistics",
+    "get_cml_licensing_details", "get_packet_capture_data",
 }
 WRITE_TOOLS = {          # need the user's approval, every time
     "start_cml_node", "stop_cml_node", "start_cml_link", "stop_cml_link",
     "apply_link_conditioning", "start_packet_capture", "stop_packet_capture",
     "start_cml_lab", "stop_cml_lab",
+    "connect_two_nodes", "add_interface_to_node",     # rewire the user's own CML (1.64.0)
+    # 1.66.0: build and rebuild — wipe, set a node's startup config, add/delete nodes and labs
+    "wipe_cml_node", "wipe_cml_lab", "delete_cml_node", "delete_cml_lab",
+    "configure_cml_node", "add_node_to_cml_lab", "create_empty_lab", "create_full_lab_topology",
+    "modify_cml_lab", "clone_cml_lab",
+    "add_text_annotation", "add_rectangle_annotation", "add_ellipse_annotation",
+    "add_line_annotation", "delete_annotation_from_lab",
 }
 # send_cli_command: show/ping/traceroute only run straight away; config mode or any
 # other command needs approval.
 CLI_TOOL = "send_cli_command"
 _READ_CLI = ("show ", "ping ", "traceroute ", "dir ", "more ")
-NEVER = {                # not offered even if asked for
-    "delete_cml_lab", "wipe_cml_lab", "wipe_cml_node", "delete_cml_node", "create_cml_user",
-    "delete_cml_user", "create_cml_group", "delete_cml_group", "set_cml_lab_permissions",
+NEVER = {                # not offered even if asked for: CML accounts and who may see a lab
+    "create_cml_user", "delete_cml_user", "create_cml_group", "delete_cml_group",
+    "set_cml_lab_permissions",
 }
 
 APPROVAL_PENDING = "_approval_pending"      # same marker as tools.netconf_tools
 
+CLI_HINT_MARK = "{cli}"          # filled in by system_hint(): only when the console CLI tool exists
 SYSTEM_HINT = (
     "\n\nCISCO MODELING LABS (cml_* tools):\n"
     "  - These act on the CML server itself (labs, nodes, links, consoles, packet "
@@ -87,13 +100,32 @@ SYSTEM_HINT = (
     "for node labels and states. Nodes are named by label (e.g. cat8Kv71).\n"
     "  - Call cml_get_cml_labs WITHOUT arguments and match the lab by its title "
     "(lab_title). Its 'user' argument filters by lab OWNER — a lab title is not a user name.\n"
-    "  - cml_send_cli_command runs show/ping/traceroute on a node's console directly; "
-    "configuration (config_command=true) or other commands need the user's approval, "
-    "as do starting/stopping nodes, links and labs, link conditioning and packet captures.\n"
+    "  - Starting/stopping nodes, links and labs, link conditioning and packet captures need the "
+    "user's approval. Starting or stopping a node NEVER configures it: device configuration goes "
+    "through the inventory tools (NETCONF/RESTCONF)" + CLI_HINT_MARK + ".\n"
+    "  - cml_configure_cml_node sets a node's STARTUP config and only works on a wiped node "
+    "(cml_stop_cml_node, cml_wipe_cml_node, configure, cml_start_cml_node). Wiping erases that node's "
+    "disk; NX-OS then needs about 10 minutes to boot.\n"
+    "  - To add a cable: cml_get_interfaces_for_node on both nodes to get the interface ids "
+    "(add one with cml_add_interface_to_node if a free one is missing), cml_connect_two_nodes "
+    "with src_int/dst_int, then cml_start_cml_link if the lab is running. Both need approval.\n"
     "  - Prefer the inventory tools (run_show_command, restconf_get, NETCONF) for device "
     "state when the device is in the inventory; use CML tools for the lab itself or for "
     "nodes that are not reachable over the network."
 )
+
+CLI_HINT = (" or, on this server, cml_send_cli_command: real CLI typed on the node's console (show/ping/"
+            "traceroute run directly; config_command=true needs approval; do not include 'configure terminal' "
+            "or 'end'). Prefer it for NX-OS interface and routing config: NX-OS NETCONF device-model edits "
+            "(layer, IPs) do not reach its CLI running-config, so they are lost on save/reload")
+
+
+def system_hint() -> str:
+    """SYSTEM_HINT for this server (1.64.2): it names cml_send_cli_command only when cml-mcp really
+    offers it (it needs pyATS, which the public image leaves out). Naming a missing tool made the
+    model reach for start/stop node instead."""
+    has_cli = bool(_client) and any(t.get("name") == CLI_TOOL for t in _client.tools)
+    return SYSTEM_HINT.replace(CLI_HINT_MARK, CLI_HINT if has_cli else "")
 
 
 # ------------------------------------------------------------------ configuration

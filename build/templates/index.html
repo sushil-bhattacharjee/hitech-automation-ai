@@ -7,7 +7,8 @@
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>hiTech Automation AI</title>
+<title>Software-Automation-AI — hiTech007</title>
+<style>.app-ver{font-size:.55em;font-weight:500;opacity:.65;margin-left:8px;letter-spacing:.02em}</style>
 <!-- v1.15.0: CodeMirror (vendored under ./static/codemirror/). If the folder is absent these
      404 harmlessly and the Python pane falls back to a plain textarea. -->
 <link rel="stylesheet" href="/static/codemirror/codemirror.css">
@@ -105,7 +106,39 @@
   .site-keys .sk-theory { background:linear-gradient(90deg,#1f6feb,#79c0ff); }
   .site-keys .sk-lab    { background:linear-gradient(90deg,#2ea043,#56d364); }
   .site-keys .sk-docs   { background:linear-gradient(90deg,#f0883e,#ffc66b); }
+  .site-keys .sk-ccnp   { background:linear-gradient(90deg,#1b7c83,#56d4dd); }
 
+  /* 1.63.0: search the whole app (menu entries, headings, help sections): / or Ctrl+K */
+  .asr { position:relative; }
+  .asr-box { display:flex; align-items:center; gap:6px; width:190px; background:#1e293b; border:1px solid #334155;
+             border-radius:8px; padding:4px 8px; transition:width .15s, border-color .15s; }
+  .asr-box:focus-within { width:270px; border-color:#60a5fa; }
+  .asr-box svg { width:14px; height:14px; fill:#94a3b8; flex:none; }
+  .asr-box input { flex:1; min-width:0; background:none; border:0; outline:0; color:#f1f5f9; font:inherit; font-size:13px; padding:0; }
+  .asr-box input::placeholder { color:#94a3b8; }
+  .asr-box input::-webkit-search-cancel-button { display:none; }
+  .asr-box kbd { font:600 11px/1 ui-monospace,monospace; color:#94a3b8; border:1px solid #334155; border-radius:4px; padding:2px 5px; }
+  .asr-box input:not(:placeholder-shown) + kbd { display:none; }
+  .asr-panel { position:absolute; right:0; top:calc(100% + 6px); width:min(520px,92vw); max-height:70vh; overflow:auto;
+               background:#ffffff; color:#0f172a; border:1px solid #cbd5e1; border-radius:10px; z-index:5000;
+               box-shadow:0 14px 40px rgba(15,23,42,.35); padding:6px; text-align:left; }
+  .asr-panel[hidden] { display:none; }
+  .asr-meta { font-size:11.5px; color:#64748b; padding:5px 9px; }
+  .asr-hit { display:block; padding:7px 10px; border-radius:7px; cursor:pointer; }
+  .asr-hit:hover, .asr-hit.sel { background:#eff6ff; }
+  .asr-hit.sel { box-shadow:inset 3px 0 0 #2563eb; }
+  .asr-hit .w { font-size:11px; color:#2563eb; font-weight:600; }
+  .asr-hit b { display:block; font-size:13.5px; }
+  .asr-hit .t { font-size:12px; color:#475569; line-height:1.45; }
+  .asr-hit mark { background:#fde68a; color:inherit; border-radius:2px; padding:0 1px; }
+  .asr-flash { outline:3px solid #f59e0b !important; outline-offset:4px; border-radius:6px; }
+  body.theme-inverted .asr-box { background:#ffffff; border-color:#94a3b8; }
+  body.theme-inverted .asr-box input { color:#0f172a; }
+  @media (max-width:1180px) { .site-keys { gap:5px; } .site-keys a.sk { font-size:12px; padding:3px 9px; }
+    .asr-box { width:140px; } .asr-box:focus-within { width:200px; } .asr-box kbd { display:none; } header h1 { font-size:16px; } }
+  @media (max-width:1000px) { header > div { min-width:0; } header h1 { flex:none; }
+    .site-keys { min-width:0; flex-shrink:1; overflow-x:auto; scrollbar-width:none; } .site-keys::-webkit-scrollbar { display:none; } }
+  @media (max-width:900px) { .asr-box { width:120px; } .asr-box:focus-within { width:170px; } header h1 { font-size:14px; gap:6px !important; } header h1 a.hx-logo { font-size:16px; } }
   main { padding: 16px; width: 100%; margin: 0; } /* v1.16.0 issue-2: fill available width */
 
   .panel {
@@ -689,6 +722,16 @@
 </style>
 <!-- v1.38.2: Swagger-UI served locally (no CDN dependency) -->
 <link rel="stylesheet" href="/static/swagger/swagger-ui.css">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@700&text=hiTech007&display=swap" rel="stylesheet">
+<style>
+/* 1.63.0: the company name, the same on every hiTech007 site: hi #0969da · Tech #1a7f37 · 007 #cf222e, Poppins 700 */
+a.hx-logo{display:inline-flex;align-items:center;flex:none;font:700 19px/1 'Poppins',system-ui,-apple-system,'Segoe UI',sans-serif;
+  letter-spacing:-.01em;text-decoration:none;white-space:nowrap;vertical-align:middle}
+a.hx-logo .hb{color:#0969da} a.hx-logo .hg{color:#1a7f37} a.hx-logo .hr{color:#cf222e}
+a.hx-logo:hover{filter:brightness(1.15)}
+header .app-sep{opacity:.45;font-weight:400}
+</style>
 </head>
 <body data-app-version="{{ app_version }}">
 
@@ -699,7 +742,10 @@
 <!--  Default view is Config Mgmt (Classic UI removed in v1.8.2).   -->
 <!-- ============================================================ -->
 <aside id="v18-sidebar" class="v18-sidebar">
-  <button id="v18-nav-toggle" class="v18-nav-toggle" title="Collapse / expand navigation">≡</button>
+  <div class="v18-nav-top">
+    <button id="v18-nav-toggle" class="v18-nav-toggle" title="Collapse / expand navigation">≡</button>
+    <button id="v18-menu-btn" class="v18-menu-btn" type="button" aria-haspopup="true" aria-expanded="false" title="Config Mgmt · Security · Assistant">🌐 RESTCONF <span aria-hidden="true">▾</span></button>
+  </div>
   <div class="v18-nav-items">
     <div class="v18-nav-links">
     <div class="v18-nav-group">Config Mgmt</div>
@@ -711,6 +757,8 @@
     <a href="#" class="v18-nav-item"        data-target="ansible"  title="Ansible projects, roles, playbooks — form runner + CLI (.vansible)">🅰 Ansible</a>
     <a href="#" class="v18-nav-item"        data-target="terraform" title="Terraform 1.13.3 + CiscoDevNet/aci 2.17.0 — init / plan / apply / destroy + CLI">🟪 Terraform</a>
     <a href="#" class="v18-nav-item"        data-target="yang"     title="YANG Explorer — import models, browse the tree, generate RESTCONF/XPath">🌲 YANG</a>
+    <a href="#" class="v18-nav-item"        data-target="cmlapi"   title="Every endpoint of the CML REST API (Swagger, Try it out) — needs your lab running">🧪 CML API</a>
+    <a href="#" class="v18-nav-item"        data-target="nbapi"    title="Every endpoint of the NetBox REST API (Swagger, Try it out) — NetBox in your workstation">📦 NetBox API</a>
     <div class="v18-nav-group">Security</div>
     <a href="#" class="v18-nav-item"        data-target="pki"      title="Private CA, CSR, signing, verify — with .sh / .py export">🔐 Certificates</a>
     <div class="v18-nav-group">Assistant</div>
@@ -739,6 +787,8 @@
       <div class="rc-coll-controls" style="display:flex; gap:4px; flex-wrap:wrap; padding:2px 10px 6px;">
         <button class="small rc-nf" data-scope="restconf">+ Folder</button>
         <button class="small rc-sv" data-scope="restconf" style="background:#2563eb;color:#fff;border-color:#2563eb;" title="Save the current request into a folder">💾 Save →</button>
+        <button class="small" type="button" onclick="pmDownload(RC_CTRLS.restconf.findNode('root'), 'RESTCONF')" title="Download all RESTCONF requests as a Postman v2.1 collection (.json) — Bruno imports it too. Right-click a folder or request to export just that.">⤓ Export</button>
+        <button class="small" type="button" onclick="gitOpen()" title="Pull the hiTech007 standard collections, or pull / push your own GitHub repo (Postman / Bruno files)">⎇ Git</button>
       </div>
       <div class="rc-coll-body" style="flex:1; overflow:auto; padding:4px 6px;"><div id="rc-tree-restconf"></div></div>
       <div class="rc-coll-msg" id="rc-msg-restconf" style="padding:4px 10px; font-size:10px; color:#64748b;">right-click · drag to move</div>
@@ -781,7 +831,7 @@
     </div>
   </div>
   <div class="v18-nav-footer">
-    <span id="v18-version-badge">v1.56.2</span>
+    <span id="v18-version-badge" title="Software-Automation-AI version">{{ app_version | replace('hitech_automation_ai.', 'v') }}</span>
   </div>
 </aside>
 <!-- v1.20.1: single drag bar on the merged sidebar's right edge -->
@@ -839,6 +889,24 @@ body.v18-nav-collapsed { --nav-w: 38px; }
 }
 .v18-nav-item:hover { background: #1e293b; color: #fff; }
 .v18-nav-item.active { background: #1e293b; color: #fff; border-left-color: #3b82f6; }
+
+/* 1.67.0: the menu (Config Mgmt · Security · Assistant) is a drop-down next to ≡, so the collections
+   tree below gets the whole height of the sidebar. The button shows the page you are on. */
+.v18-nav-top { display:flex; align-items:center; gap:6px; padding-right:8px; }
+.v18-nav-top .v18-nav-toggle { margin-bottom:0; }
+.v18-sidebar .v18-menu-btn { flex:1; min-width:0; text-align:left; background:#1e293b !important; color:#e2e8f0 !important;
+  border:1px solid #334155; border-radius:6px; padding:5px 10px; font-family:inherit; font-size:13px; font-weight:600;
+  line-height:1.3; cursor:pointer; white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; }
+.v18-sidebar .v18-menu-btn:hover { border-color:#3b82f6; }
+.v18-sidebar .v18-nav-links { position:absolute; top:42px; left:8px; width:calc(var(--nav-w) - 16px); min-width:200px;
+  max-height:calc(100vh - 60px) !important; overflow-y:auto; background:#0f172a; border:1px solid #334155;
+  border-radius:8px; box-shadow:0 10px 30px rgba(0,0,0,.45); z-index:1001; display:none; padding:4px 0; }
+.v18-sidebar.menu-open .v18-nav-links { display:block; }
+.v18-sidebar.collapsed .v18-menu-btn { display:none; }
+.v18-sidebar { position:fixed; }
+.v18-nav-items { padding-top:4px; }
+.rc-coll-section { margin-top:0; }
 .v18-nav-footer {
   padding: 8px 14px; color: #64748b; font-size: 11px;
   border-top: 1px solid #1e293b;
@@ -950,13 +1018,22 @@ pre.result-pane.pane-expanded { height: auto !important; }
 </style>
 
 <header>
-  <h1>🔧 hiTech Automation AI</h1>
+  <h1 style="display:flex;align-items:center;gap:10px"><a class="hx-logo" href="https://hitech007.ai/" target="_blank" rel="noopener" title="hiTech007" aria-label="hiTech007"><span class="hb">hi</span><span class="hg">Tech</span><span class="hr">007</span></a><span class="app-sep" aria-hidden="true">|</span><span>Software-Automation-AI</span><span class="app-ver" title="Software-Automation-AI version">{{ app_version | replace('hitech_automation_ai.', 'v') }}</span></h1>
   <div style="display:flex; gap:10px; align-items:center;">
     <nav class="site-keys" aria-label="hiTech sites">
-      <a class="sk sk-theory" href="https://automation.hitech007.ai/" target="_blank" rel="noopener">Theory</a>
+      <a class="sk sk-theory" href="https://automation.hitech007.ai/" target="_blank" rel="noopener">CCIE-Study</a>
       <a class="sk sk-lab" href="https://lab-automation.hitech007.ai/" target="_blank" rel="noopener">Lab</a>
+      <a class="sk sk-ccnp" href="https://ccnp-automation.hitech007.ai/" target="_blank" rel="noopener">CCNP-Study</a>
       <a class="sk sk-docs" href="https://ccie-docs.hitech007.ai/" target="_blank" rel="noopener">CCIE Docs</a>
     </nav>
+    <div class="asr" id="asr">
+      <label class="asr-box" title="Search the whole app (press / to jump here)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3a6.5 6.5 0 0 1 5.18 10.43l5.45 5.44-1.42 1.42-5.44-5.45A6.5 6.5 0 1 1 9.5 3m0 2a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9"/></svg>
+        <input id="asrInput" type="search" placeholder="Search" autocomplete="off" spellcheck="false" aria-label="Search the app">
+        <kbd>/</kbd>
+      </label>
+      <div class="asr-panel" id="asrPanel" hidden></div>
+    </div>
     <button id="theme-toggle-btn" class="small" title="Toggle Default / Inverted theme">🌓 Theme</button>
     <button id="open-chat-btn" class="small" style="background:#2563eb; color:white; border-color:#2563eb;">💬 Chat with AI</button>
   </div>
@@ -1007,6 +1084,7 @@ pre.result-pane.pane-expanded { height: auto !important; }
             <button id="nc-jinja-render" class="small" style="margin-left:8px;">Render</button>
             <button id="nc-jinja-validate" class="small" title="Render, then ask the DEVICE to validate the payload (NETCONF &lt;validate&gt;) — nothing is pushed">✔ Validate</button>
             <button id="nc-jinja-send" class="small" style="background:#2563eb; color:white; border-color:#2563eb;">Send via NETCONF</button>
+            <button id="nc-jinja-export-py" class="small" title="Every request sent to this device that the device accepted, as an ncclient script (failed ones left out)" style="background:#3776ab; color:white; border-color:#3776ab;">🐍 Export as Python</button>
           </div>
           <h3 style="font-size:13px; margin-top:10px;">④ Rendered XML</h3>
           <pre id="nc-jinja-rendered" class="result-pane" data-pane-kind="xml" style="background:#0f172a; color:#e2e8f0; padding:10px; height:300px; overflow:auto; font-size:11px;">(awaiting render)</pre>
@@ -1029,6 +1107,7 @@ pre.result-pane.pane-expanded { height: auto !important; }
             </label>
             <button id="nc-xml-validate" class="small" title="Ask the DEVICE to validate this payload (NETCONF &lt;validate&gt;) — nothing is pushed">✔ Validate</button>
             <button id="nc-xml-send" class="small" style="background:#2563eb; color:white; border-color:#2563eb;">Send via NETCONF</button>
+            <button id="nc-xml-export-py" class="small" title="Every request sent to this device that the device accepted, as an ncclient script (failed ones left out)" style="background:#3776ab; color:white; border-color:#3776ab;">🐍 Export as Python</button>
           </div>
           <h3 style="font-size:13px; margin-top:10px;">③ Device response</h3>
           <pre id="nc-xml-resp" class="result-pane" data-pane-kind="xml" style="background:#0f172a; color:#94a3b8; padding:10px; height:400px; overflow:auto; font-size:11px;">(none)</pre>
@@ -1075,6 +1154,17 @@ pre.result-pane.pane-expanded { height: auto !important; }
             <div class="rc-req-tabs" id="rc-req-tabs"></div>
             <button class="small" id="rc-req-add" title="New request">+ Request</button>
             <button class="small" id="rc-req-dup" title="Duplicate the current request">⧉ Duplicate</button>
+            <button class="small" id="rc-req-curl" title="Paste a curl command: it becomes a new request (method, URL, headers, auth, body)">⤵ Import curl</button>
+          </div>
+          <!-- 1.65.0: Import curl, like Bruno / Postman. Parsed in the browser; nothing is sent until Send. -->
+          <div id="rc-curl-import" style="display:none; margin:6px 0 10px; padding:8px; border:1px solid var(--border, #334155); border-radius:6px;">
+            <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Paste a curl command. It becomes a new request: <code>-X</code> method, the URL, each <code>-H</code> header, <code>-u</code> user:password (Basic auth), <code>-d</code>/<code>--data*</code>/<code>--json</code> body, <code>-k</code>. Lines may end in <code>\</code>; <code>$VAR</code> becomes an Environment variable.</div>
+            <textarea id="rc-curl-text" rows="6" style="width:100%; font-family:monospace; font-size:12px;" placeholder="curl -k -X PATCH -u expert:$DEVICE_PASSWORD -H 'Content-Type: application/yang-data+json' https://192.168.89.71/restconf/data/... -d '{...}'"></textarea>
+            <div style="display:flex; gap:6px; align-items:center; margin-top:6px;">
+              <button class="small" id="rc-curl-go" style="background:#2563eb; color:#fff; border-color:#2563eb;">Import as new request</button>
+              <button class="small" id="rc-curl-cancel">Cancel</button>
+              <span id="rc-curl-msg" style="font-size:11px; color:#64748b;"></span>
+            </div>
           </div>
           <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
             <select id="rc-method" style="width:90px;">
@@ -1192,6 +1282,7 @@ pre.result-pane.pane-expanded { height: auto !important; }
                 <button class="rc-export-tab small" data-fmt="requests">python-requests</button>
                 <button class="rc-export-tab small" data-fmt="httpclient">python http.client</button>
                 <button class="small" id="rc-export-copy" style="margin-left:auto;">📋 Copy</button>
+                <button class="small" type="button" onclick="pmExportCurrent()" title="Download this request as a Postman v2.1 collection (.json); Bruno imports it too. Passwords and tokens become variables.">⤓ Postman / Bruno (.json)</button>
               </div>
               <pre id="rc-export-code" class="result-pane" data-pane-kind="text" style="background:#0f172a; color:#e2e8f0; padding:10px; max-height:340px; overflow:auto; font-size:11px;">Run a successful query to generate code.</pre>
             </div>
@@ -1206,7 +1297,7 @@ pre.result-pane.pane-expanded { height: auto !important; }
             <span style="color:#64748b;">— substitutes <code>{{VAR}}</code> + injects <code>$VAR</code></span>
           </div>
           <p style="color:#64748b; font-size:12px;">Paste a shell snippet — it runs through the host shell (<code>bash -lc</code>) on this VM, so <code>| jq</code>, <code>$VAR</code>, <code>export</code>, and <code>$(…)</code> all work like a terminal. Variables persist only within one Run; to do an ACI login → token → call, paste the whole script together. Response headers are captured automatically for each <code>curl</code>. <strong>jq</strong> must be installed on the VM only if you pipe to <code>| jq</code>. (Runs arbitrary shell as the service user — don't expose port 7071.)</p>
-          <textarea id="curl-command" rows="8" style="width:100%; font-family:monospace; font-size:12px;" placeholder='curl -k -u expert:&apos;1234QWer!&apos; -H &apos;Accept: application/yang-data+json&apos; https://192.168.89.71/restconf/data/Cisco-IOS-XE-native:native/router/router-ospf | jq .'></textarea>
+          <textarea id="curl-command" rows="8" style="width:100%; font-family:monospace; font-size:12px;" placeholder='curl -k -u expert:$DEVICE_PASSWORD -H &apos;Accept: application/yang-data+json&apos; https://192.168.89.71/restconf/data/Cisco-IOS-XE-native:native/router/router-ospf | jq .'></textarea>
           <button id="curl-send" class="small" style="background:#2563eb; color:white; border-color:#2563eb;">Run</button>
           <h3 style="font-size:13px; margin-top:10px;">stdout</h3>
           <pre id="curl-stdout" class="result-pane" data-pane-kind="text" style="background:#0f172a; color:#e2e8f0; padding:10px; height:300px; overflow:auto; font-size:11px;">(none)</pre>
@@ -1299,6 +1390,8 @@ pre.result-pane.pane-expanded { height: auto !important; }
             <button id="cli-int-open" class="small" style="background:#16a34a; color:white; border-color:#16a34a;">▶ Open session</button>
             <button id="cli-int-close" class="small" style="background:#dc2626; color:white; border-color:#dc2626;" disabled>■ Close</button>
             <span id="cli-int-status" style="font-size:12px; color:#64748b;">not connected</span>
+            <button id="cli-int-export" class="small" style="margin-left:auto; background:#3776ab; color:#fff; border-color:#3776ab;" disabled
+                    title="Netmiko script that sends every command of this session and compares each answer with what the device said here">🐍 Export → Python</button>
           </div>
           <h3 style="font-size:13px; margin-top:10px;">② Terminal</h3>
           <pre id="cli-int-term" class="result-pane" data-pane-kind="text" style="background:#0b1020; color:#cbd5e1; padding:10px; height:420px; overflow:auto; font-size:12px; font-family:ui-monospace,Menlo,Consolas,monospace;">(open a session to begin)</pre>
@@ -1310,6 +1403,16 @@ pre.result-pane.pane-expanded { height: auto !important; }
           <div style="margin-top:4px; font-size:11px; color:#64748b;">
             Tip: when the device asks <code>(y/n)?</code> or <code>[confirm]</code>, just type your answer (<code>y</code> / press Enter) and Send.
             A <code>reload</code> will drop the session after you confirm — that's expected.
+          </div>
+          <!-- 1.69.0: the session as a Netmiko script, with the answers seen here as the expected result -->
+          <div id="cli-int-export-box" style="display:none; margin-top:10px;">
+            <div style="display:flex; gap:6px; align-items:center; margin-bottom:4px;">
+              <strong style="font-size:13px;">🐍 Python (Netmiko)</strong>
+              <span id="cli-int-export-note" style="font-size:11px; color:#64748b;"></span>
+              <button id="cli-int-export-copy" class="small" style="margin-left:auto;">📋 Copy</button>
+              <button id="cli-int-export-dl" class="small">⤓ .py</button>
+            </div>
+            <pre id="cli-int-export-code" class="result-pane" data-pane-kind="text" style="background:#0f172a; color:#e2e8f0; padding:10px; max-height:420px; overflow:auto; font-size:11.5px;"></pre>
           </div>
         </div>
       </div>
@@ -1472,8 +1575,47 @@ out-octets = state/counters/out-octets</textarea>
       <h2>📖 Docs</h2>
       <p>Quick references for everyday operations.</p>
 
+      <!-- 1.72.0: MCP basics with cml-mcp -->
+      <details open style="margin:10px 0;"><summary style="cursor:pointer; font-size:14px; font-weight:600; color:#2563eb;">🔌 MCP basics: how the AI agent uses CML (cml-mcp)</summary>
+        <div style="font-size:13px; color:#334155; line-height:1.6; padding:6px 0; max-width:110ch;">
+          <p><b>MCP</b> (Model Context Protocol) is how an AI agent uses outside systems. An <b>MCP server</b> offers
+            <b>tools</b>: each has a name, a description and parameters. The agent never calls a URL itself; it asks for a tool,
+            and the MCP server makes the real calls. <b>cml-mcp</b> is an MCP server (built with FastMCP) whose tools call the
+            <b>CML REST API</b> — the same API as <b>🧪 CML API</b> in the menu.</p>
+<pre style="background:#0f172a; color:#e2e8f0; padding:10px; border-radius:6px; font-size:12px; overflow:auto;">AI Chat ──MCP (JSON-RPC)──► gateway ──► your own cml-mcp ──HTTPS REST──► your CML (/api/v0/…)
+           tools/list, tools/call    (keeps the CML login)                  routers & switches</pre>
+          <p><b>Two messages are all there is.</b> The agent asks what exists, then calls one:</p>
+<pre style="background:#0f172a; color:#e2e8f0; padding:10px; border-radius:6px; font-size:12px; overflow:auto;">→ {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+← {"result": {"tools": [{"name": "get_cml_labs", "description": "Get the list of labs …", "inputSchema": {…}}, …]}}
+
+→ {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+   "params": {"name": "get_nodes_for_cml_lab", "arguments": {"lab_id": "7c1a…"}}}
+← {"result": {"content": [{"type": "text", "text": "[{\"label\": \"cat8Kv71\", \"state\": \"BOOTED\"}, …]"}]}}</pre>
+          <table style="border-collapse:collapse; font-size:12.5px; margin:6px 0;">
+            <tr style="background:#eef2ff;"><th style="text-align:left; padding:4px 10px;">cml-mcp tool</th><th style="text-align:left; padding:4px 10px;">CML REST call it makes</th></tr>
+            <tr><td style="padding:3px 10px;"><code>get_cml_labs</code></td><td style="padding:3px 10px;"><code>GET /api/v0/labs</code>, then <code>GET /labs/{id}</code> for each</td></tr>
+            <tr><td style="padding:3px 10px;"><code>get_nodes_for_cml_lab</code></td><td style="padding:3px 10px;"><code>GET /api/v0/labs/{lab_id}/nodes</code></td></tr>
+            <tr><td style="padding:3px 10px;"><code>start_cml_lab</code></td><td style="padding:3px 10px;"><code>PUT /api/v0/labs/{lab_id}/start</code> (+ <code>check_if_converged</code>)</td></tr>
+            <tr><td style="padding:3px 10px;"><code>start_cml_node</code></td><td style="padding:3px 10px;"><code>PUT /api/v0/labs/{lab_id}/nodes/{node_id}/state/start</code></td></tr>
+            <tr><td style="padding:3px 10px;"><code>get_console_log</code></td><td style="padding:3px 10px;"><code>GET /api/v0/labs/{lab_id}/nodes/{node_id}/consoles/0/log</code></td></tr>
+            <tr><td style="padding:3px 10px;"><code>get_cml_status</code></td><td style="padding:3px 10px;"><code>GET /api/v0/system_health</code></td></tr>
+          </table>
+          <p><b>Try it</b> (your routers/switches lab must be running; the <b>● CML</b> pill in AI Chat shows when it is up).
+            In 💬 AI Chat ask, one at a time:</p>
+          <ol style="margin:4px 0 8px 18px;">
+            <li><i>List my CML labs.</i> → <code>get_cml_labs</code></li>
+            <li><i>Show the nodes of my lab and their state.</i> → <code>get_nodes_for_cml_lab</code></li>
+            <li><i>Show the last console lines of nx9K73.</i> → <code>get_console_log</code></li>
+            <li><i>Run "show ip interface brief" on cat8Kv71.</i> → <code>send_cli_command</code> (show commands run at once)</li>
+            <li><i>Stop node cat8Kv72, then start it again.</i> → <code>stop_cml_node</code> / <code>start_cml_node</code>: the agent asks you to approve each change</li>
+          </ol>
+          <p>Then do the same by hand in <b>🧪 CML API</b> (e.g. <code>GET /labs/{lab_id}/nodes</code>) and compare: same data, no AI.
+            Here the agent may read anything and change your lab's nodes, links and captures with your approval; CML users,
+            groups and lab permissions are never offered.</p>
+        </div>
+      </details>
       <!-- v1.16.0 issue-5: RAG corpus browser (read-only) -->
-      <details open style="margin:10px 0;">
+      <details style="margin:10px 0;">
         <summary style="cursor:pointer; font-size:14px; font-weight:600; color:#2563eb;">📚 RAG corpus files</summary>
         <div id="rag-meta" style="font-size:11.5px; color:#64748b; margin:6px 0;">loading…</div>
         <div style="display:flex; gap:12px; align-items:flex-start;">
@@ -1789,6 +1931,58 @@ out-octets = state/counters/out-octets</textarea>
 #tf-ed { width:100%; height:380px; border:0; resize:vertical; padding:10px 12px; font-family:"JetBrains Mono",Consolas,monospace; font-size:12.5px; line-height:1.5; background:#0f172a; color:#e2e8f0; outline:none; border-radius:0 0 8px 8px; tab-size:2; box-sizing:border-box; }
 #tf-tree div.st { color:#7c3aed; }
 </style>
+
+<!-- 1.72.0: API Explorer — the CML API and the NetBox API, every endpoint (Swagger-UI) -->
+<style>
+.apix-top { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:flex-end; margin:6px 0 10px; }
+.apix-top label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:#475569; }
+.apix-top select { min-width:220px; padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font:inherit; font-size:13px; }
+.apix-intro { color:#475569; font-size:13px; line-height:1.55; margin:2px 0 8px; max-width:110ch; }
+.apix-intro code { font-size:12px; }
+.apix-state { font-size:12.5px; color:#475569; }
+.apix-state.err { color:#b91c1c; }
+.apix-state.ok { color:#15803d; }
+.apix-mount { border:1px solid #e2e8f0; border-radius:8px; min-height:120px; background:#fff; }
+.apix-mount .swagger-ui .information-container, .apix-mount .swagger-ui .scheme-container { display:none; }
+.apix-mount .swagger-ui .wrapper { max-width:none; padding:0 14px; }
+</style>
+<section id="v18-cmlapi-section" class="v18-section">
+  <main><section class="panel">
+    <h2 style="margin-bottom:2px;">🧪 CML API</h2>
+    <p class="apix-intro">Every endpoint of the <b>Cisco Modeling Labs REST API</b>, read live from your CML (its own OpenAPI),
+      with <b>Try it out</b> for GET / POST / PUT / PATCH / DELETE. The address and login come from the Environment
+      (<code>cml</code>, <code>username</code>, <code>password</code>); the token (<code>POST /api/v0/authenticate</code>)
+      is fetched and added for you. Your routers/switches lab must be running. Changes to licensing, system, users and
+      groups are refused here (reading them is fine) so the lab's CML keeps working.</p>
+    <div class="apix-top">
+      <label>Environment <select id="apix-cml-env"></select></label>
+      <button class="small" id="apix-cml-load" style="background:#2563eb; color:#fff; border-color:#2563eb;">Load the API</button>
+      <input type="search" id="apix-cml-search" hidden placeholder="🔍 search paths, e.g. labs nodes" style="width:260px; padding:5px 9px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
+      <span class="apix-state" id="apix-cml-count"></span>
+      <span class="apix-state" id="apix-cml-state">Pick the Environment that holds your CML (e.g. CML), then Load.</span>
+    </div>
+    <div class="apix-mount" id="apix-cml-mount"></div>
+  </section></main>
+</section>
+<section id="v18-nbapi-section" class="v18-section">
+  <main><section class="panel">
+    <h2 style="margin-bottom:2px;">📦 NetBox API</h2>
+    <p class="apix-intro">Every endpoint of the <b>NetBox REST API</b> (DCIM, IPAM, circuits, virtualization, plugins …), read
+      live from your NetBox (<code>/api/schema/</code>), with <b>Try it out</b> for create, read, update and delete. The
+      address and token come from the Environment: <code>netbox</code> (e.g. <code>http://&lt;workstation&gt;:9400</code>)
+      and <code>token</code>; the <code>Authorization</code> header is added for you. NetBox runs in your workstation, so
+      your lab must be running. Same calls in Python: <a href="https://netboxlabs.com/docs/sdks/pynetbox/ipam/"
+      target="_blank" rel="noopener">pynetbox</a>.</p>
+    <div class="apix-top">
+      <label>Environment <select id="apix-netbox-env"></select></label>
+      <button class="small" id="apix-netbox-load" style="background:#2563eb; color:#fff; border-color:#2563eb;">Load the API</button>
+      <input type="search" id="apix-netbox-search" hidden placeholder="🔍 search paths, e.g. ipam prefixes available" style="width:260px; padding:5px 9px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
+      <span class="apix-state" id="apix-netbox-count"></span>
+      <span class="apix-state" id="apix-netbox-state">Pick the Environment that holds your NetBox (e.g. NetBox), then Load.</span>
+    </div>
+    <div class="apix-mount" id="apix-netbox-mount"></div>
+  </section></main>
+</section>
 
 <!-- v1.49.0: Certificates (private PKI) -->
 <section id="v18-pki-section" class="v18-section">
@@ -2465,6 +2659,8 @@ out-octets = state/counters/out-octets</textarea>
       <b style="font-size:15px;">OpenAPI 3.0.3</b>
       <span id="yang-openapi-title" style="color:#64748b; font-size:13px;"></span>
       <div style="flex:1;"></div>
+      <input id="yang-openapi-search" type="search" placeholder="🔍 search paths, e.g. interface loopback" style="width:280px; padding:5px 9px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
+      <span id="yang-openapi-count" style="color:#64748b; font-size:12px; white-space:nowrap;"></span>
       <button id="yang-openapi-json" class="small">⬇ JSON</button>
       <button id="yang-openapi-yaml" class="small">⬇ YAML</button>
       <button id="yang-openapi-close" class="small" style="background:#dc2626; color:#fff; border-color:#dc2626;">Close</button>
@@ -3365,6 +3561,9 @@ async function submitApprovalDecision(approved) {
   rejectBtn.disabled = true;
   const origLabel = approved ? approveBtn.textContent : rejectBtn.textContent;
   (approved ? approveBtn : rejectBtn).textContent = approved ? '⏳ Committing...' : '⏳ Rejecting...';
+  // 1.64.3: set when the run pauses again on its next proposal. Before, `finally` closed the
+  // modal it had just reopened, so the next proposal never showed an Approve button.
+  let reopened = false;
 
   try {
     const r = await fetch('/api/agent/approve', {
@@ -3385,7 +3584,7 @@ async function submitApprovalDecision(approved) {
       // Agent may pause again on another proposal in the same chain
       if (data.stopped_reason === 'awaiting_approval' && data.run_id && data.pending_proposal) {
         openApprovalModal(data.run_id, data.pending_proposal);
-        return;
+        reopened = true;
       }
     }
   } catch (e) {
@@ -3395,7 +3594,7 @@ async function submitApprovalDecision(approved) {
     rejectBtn.disabled = false;
     approveBtn.textContent = '✓ Approve & Commit';
     rejectBtn.textContent = '✕ Reject';
-    closeApprovalModal();
+    if (!reopened) closeApprovalModal();   // keep the next proposal's modal open
   }
 }
 
@@ -4449,6 +4648,8 @@ function initV18Nav() {
     pki:      document.getElementById('v18-pki-section'),   // v1.49.0
     ansible:  document.getElementById('v18-ansible-section'),   // v1.50.0
     terraform: document.getElementById('v18-terraform-section'), // v1.53.0
+    cmlapi:   document.getElementById('v18-cmlapi-section'),     // 1.72.0
+    nbapi:    document.getElementById('v18-nbapi-section'),      // 1.72.0
   };
   const isTransport = (t) => Object.prototype.hasOwnProperty.call(panes, t);
   const valid = (t) => isTransport(t) || Object.prototype.hasOwnProperty.call(sections, t);
@@ -4810,6 +5011,7 @@ async function renderJinjaXml(varsText, tplText, fmt) {
 }
 
 function initV18NetconfJinjaPane() {
+  ncWireExport('nc-jinja-export-py', 'nc-jinja-device');
   const renderBtn = document.getElementById('nc-jinja-render');
   const sendBtn = document.getElementById('nc-jinja-send');
   const fmt = () => (document.querySelector('input[name="nc-jinja-fmt"]:checked') || {}).value || 'yaml';
@@ -4852,6 +5054,7 @@ function initV18NetconfJinjaPane() {
 }
 
 function initV18NetconfXmlPane() {
+  ncWireExport('nc-xml-export-py', 'nc-xml-device');
   const btn = document.getElementById('nc-xml-send');
   if (!btn) return;
   btn.addEventListener('click', async () => {
@@ -4871,6 +5074,210 @@ function initV18NetconfXmlPane() {
     await validateNetconfPayload(dev, xml, 'nc-xml-resp');
   });
 }
+
+
+/* 1.71.0: NETCONF → Python. Every request the device accepted (XML or Jinja pane) is kept here; the export
+   turns those of one device into an ncclient script: each get / get-config prints the reply XML (as the
+   device sent it) and the same as Python data (xmltodict); edit-config sends the config and prints <ok/>. */
+const ncSteps = [];
+function ncPyTriple(t) {
+  t = String(t || '').trim();
+  const q3 = "'" + "''";
+  return (t.includes(q3) || /\\$/.test(t)) ? JSON.stringify(t) : q3 + '\n' + t + '\n' + q3;
+}
+function ncPyName(xml, used, op) {               // <filter><native><interface>… -> native_interface
+  const names = [];
+  try {
+    let el = new DOMParser().parseFromString(xml, 'application/xml').documentElement;
+    while (el && names.length < 3) {
+      const n = (el.localName || '').toLowerCase();
+      if (n && n !== 'filter' && n !== 'config' && n !== 'parsererror') names.push(n);
+      el = el.firstElementChild;
+    }
+  } catch (e) {}
+  let n = (names.join('_').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || op.replace(/-/g, '_')).slice(0, 40);
+  if (/^\d/.test(n)) n = 'x_' + n;
+  let k = n, i = 2; while (used.has(k)) k = n + '_' + (i++);
+  used.add(k); return k;
+}
+async function ncBuildPython(dev) {
+  let info = {};
+  try { const r = await fetch('/api/devices/connect-info/' + encodeURIComponent(dev) + '?transport=netconf'); if (r.ok) info = await r.json(); } catch (e) {}
+  const kinds = { 'cisco-iosxe': 'iosxe', 'cisco-nxos': 'nexus', 'cisco-iosxr': 'iosxr', 'juniper-junos': 'junos' };
+  const mine = ncSteps.filter(s => s.dev === dev), used = new Set();
+  const when = new Date().toISOString().slice(0, 16).replace('T', ' ');
+  const Q = '"' + '""', L = [];
+  L.push(Q + 'NETCONF requests sent to ' + dev + ' (' + when + ' UTC), as an ncclient script.');
+  L.push('');
+  L.push('Each get / get-config reply is printed as XML (as the device sent it), then turned into Python data (a dict)');
+  L.push('with xmltodict. edit-config sends the configuration and prints the reply (<ok/>).');
+  L.push('Only the requests the device accepted are here; refused ones (rpc-error) were left out.');
+  L.push('');
+  L.push('Needs:  pip install ncclient xmltodict');
+  L.push('Run:    export DEVICE_PASSWORD=...   then   python3 ' + dev + '_netconf.py');
+  L.push(Q);
+  L.push('import json');
+  L.push('import os');
+  L.push('from xml.dom import minidom');
+  L.push('');
+  L.push('import xmltodict');
+  L.push('from ncclient import manager');
+  L.push('');
+  L.push('device = {');
+  L.push('    "host": ' + JSON.stringify(info.host || dev) + ',');
+  L.push('    "port": ' + (parseInt(info.port_netconf || info.port, 10) || 830) + ',');
+  L.push('    "username": os.environ.get("DEVICE_USERNAME", ' + JSON.stringify(info.username || 'admin') + '),');
+  L.push('    "password": os.environ["DEVICE_PASSWORD"],');
+  L.push('    "hostkey_verify": False,');
+  L.push('    "look_for_keys": False,');
+  L.push('    "allow_agent": False,');
+  L.push('    "device_params": {"name": ' + JSON.stringify(kinds[info.device_type] || 'default') + '},');
+  L.push('}');
+  L.push('');
+  L.push('');
+  L.push('def pretty(xml_text):');
+  L.push('    """The reply XML, indented, without empty lines."""');
+  L.push('    lines = minidom.parseString(xml_text).toprettyxml(indent="  ").splitlines()');
+  L.push('    return "\\n".join(line for line in lines[1:] if line.strip())');
+  L.push('');
+  L.push('');
+  L.push('def to_data(reply):');
+  L.push('    """The <data> of a get / get-config reply as a Python dict (None when empty)."""');
+  L.push('    return xmltodict.parse(reply.data_xml).get("data")');
+  L.push('');
+  L.push('');
+  mine.forEach((st, i) => {
+    const v = (st.op === 'edit-config' ? 'CONFIG_' : 'FILTER_') + (i + 1);
+    L.push('# ' + (i + 1) + '. ' + st.op + (st.op === 'edit-config' ? ': the configuration to send' : ': what to read (subtree filter)'));
+    L.push(v + ' = ' + ncPyTriple(st.payload));
+    L.push('');
+  });
+  L.push('');
+  L.push('with manager.connect(**device) as m:');
+  if (!mine.length) L.push('    pass  # nothing sent to this device yet');
+  mine.forEach((st, i) => {
+    const n = i + 1;
+    L.push('');
+    if (st.op === 'edit-config') {
+      L.push('    # ' + n + '. edit-config (running)');
+      L.push('    reply = m.edit_config(target="running", config=CONFIG_' + n + ')');
+      L.push('    print(pretty(reply.xml))');
+    } else {
+      const name = ncPyName(st.payload, used, st.op);
+      L.push('    # ' + n + '. ' + st.op);
+      L.push('    reply = m.' + (st.op === 'get-config' ? 'get_config(source="running", filter=FILTER_' + n + ')' : 'get(filter=FILTER_' + n + ')'));
+      L.push('    print(pretty(reply.xml))                  # as the device sent it');
+      L.push('    ' + name + ' = to_data(reply)               # the same as Python data');
+      L.push('    print(json.dumps(' + name + ', indent=2))');
+      L.push('    # ' + name + ' is a dict: e.g. print(list(' + name + '.keys())) and go down from there');
+    }
+  });
+  return L.join('\n') + '\n';
+}
+function ncWireExport(btnId, devId) {
+  const b = document.getElementById(btnId);
+  if (!b || b.dataset.wired) return;
+  b.dataset.wired = '1';
+  b.addEventListener('click', async () => {
+    pyExportInit();
+    const dev = (document.getElementById(devId) || {}).value || '';
+    if (!dev) { alert('select a device'); return; }
+    const n = ncSteps.filter(s => s.dev === dev).length;
+    if (!n) { alert('Send at least one request to ' + dev + ' first: the export holds every request the device accepted.'); return; }
+    pyExportShow(await ncBuildPython(dev), dev.replace(/[^\w.-]+/g, '_') + '_netconf.py',
+      dev + ' · ' + n + ' NETCONF request' + (n === 1 ? '' : 's') + ' · replies printed as XML and as Python data · password from $DEVICE_PASSWORD');
+  });
+}
+
+/* 1.73.0: search an OpenAPI spec: keep the paths whose URL, summary, description or tags contain every
+   word typed (any order, any case). "interface loopback" finds .../interface/Loopback={name}. */
+function specSearch(spec, text) {
+  const words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return spec;
+  const paths = {};
+  for (const [p, item] of Object.entries(spec.paths || {})) {
+    let hay = p;
+    for (const op of Object.values(item || {})) {
+      if (op && typeof op === 'object') hay += ' ' + (op.summary || '') + ' ' + (op.description || '') + ' ' + (op.operationId || '') + ' ' + (op.tags || []).join(' ');
+    }
+    hay = hay.toLowerCase();
+    if (words.every(w => hay.includes(w))) paths[p] = item;
+  }
+  return Object.assign({}, spec, { paths });
+}
+
+/* 1.72.0: API Explorer (CML API, NetBox API). The spec comes live from the host in the chosen Environment
+   (/api/apix/spec); every "Try it out" is sent through /api/apix/call, which adds the login. */
+function apixSwaggerReady() {
+  return new Promise((ok, bad) => {
+    if (window.SwaggerUIBundle) return ok();
+    if (!document.querySelector('link[href="/static/swagger/swagger-ui.css"]')) {
+      const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/static/swagger/swagger-ui.css'; document.head.appendChild(l);
+    }
+    const s = document.createElement('script');
+    s.src = '/static/swagger/swagger-ui-bundle.js'; s.onload = () => ok(); s.onerror = () => bad(new Error('Swagger-UI did not load'));
+    document.head.appendChild(s);
+  });
+}
+function initApiExplorer(kind) {
+  const envSel = document.getElementById('apix-' + kind + '-env');
+  const btn = document.getElementById('apix-' + kind + '-load');
+  const state = document.getElementById('apix-' + kind + '-state');
+  const mount = document.getElementById('apix-' + kind + '-mount');
+  if (!envSel || envSel.dataset.wired) return;
+  envSel.dataset.wired = '1';
+  const remember = 'hitech.apix.' + kind;
+  const say = (t, cls) => { state.textContent = t; state.className = 'apix-state' + (cls ? ' ' + cls : ''); };
+  async function fillEnvs() {
+    let names = [];
+    try { names = (await rcStoreApi('/api/rc-envs')).envs || []; } catch (e) {}
+    let keep = ''; try { keep = localStorage.getItem(remember) || ''; } catch (e) {}
+    if (!names.includes(keep)) keep = names.find(n => n.toLowerCase().includes(kind === 'cml' ? 'cml' : 'netbox')) || '';
+    envSel.innerHTML = '<option value="">— pick —</option>' + names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+    envSel.value = keep;
+  }
+  envSel.addEventListener('focus', fillEnvs);
+  envSel.addEventListener('change', () => { try { localStorage.setItem(remember, envSel.value); } catch (e) {} });
+  btn.addEventListener('click', async () => {
+    const env = envSel.value;
+    if (!env) { say('Pick an Environment first.', 'err'); return; }
+    btn.disabled = true; say('Reading the API from the ' + (kind === 'cml' ? 'CML' : 'NetBox') + ' in ' + env + ' …');
+    try {
+      const r = await fetch('/api/apix/spec', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, env }) });
+      const d = await r.json().catch(() => ({ ok: false, error: 'HTTP ' + r.status }));
+      if (!d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+      await apixSwaggerReady();
+      const n = Object.keys(d.spec.paths || {}).length;
+      const ver = (d.spec.info || {}).version || '';
+      const box = document.getElementById('apix-' + kind + '-search');
+      box.hidden = false;
+      const draw = () => { mount.innerHTML = '';
+      const spec = specSearch(d.spec, box.value);
+      document.getElementById('apix-' + kind + '-count').textContent = box.value.trim() ? Object.keys(spec.paths).length + ' of ' + n + ' paths' : '';
+      window.SwaggerUIBundle({
+        spec, domNode: mount, deepLinking: false, docExpansion: 'none', filter: true,
+        defaultModelsExpandDepth: -1, displayRequestDuration: true, tryItOutEnabled: true, showMutatedRequest: false,
+        presets: [window.SwaggerUIBundle.presets.apis],
+        requestInterceptor: (q) => {
+          if (String(q.url).indexOf('/api/apix/') >= 0) return q;
+          const body = q.body == null ? null : (typeof q.body === 'string' ? q.body : JSON.stringify(q.body));
+          q.body = JSON.stringify({ kind, env, method: q.method || 'GET', url: q.url, headers: q.headers || {}, body });
+          q.url = '/api/apix/call'; q.method = 'POST'; q.headers = { 'Content-Type': 'application/json' };
+          return q;
+        },
+      }); };
+      box.oninput = () => { clearTimeout(box._t); box._t = setTimeout(draw, 250); };
+      draw();
+      say(n + ' paths' + (ver ? ' · version ' + ver : '') + ' · ' + d.base + ' · open a group, then Try it out', 'ok');
+    } catch (e) {
+      say(String(e.message || e), 'err');
+    } finally { btn.disabled = false; }
+  });
+  fillEnvs();
+}
+document.querySelectorAll('.v18-nav-item[data-target="cmlapi"]').forEach(n => n.addEventListener('click', () => initApiExplorer('cml')));
+document.querySelectorAll('.v18-nav-item[data-target="nbapi"]').forEach(n => n.addEventListener('click', () => initApiExplorer('netbox')));
+window.addEventListener('load', () => { initApiExplorer('cml'); initApiExplorer('netbox'); });
 
 /* v1.17.0: device-side <validate> of a config payload — nothing is pushed */
 async function validateNetconfPayload(deviceName, xmlPayload, respElId) {
@@ -4911,6 +5318,7 @@ async function sendNetconfPayload(deviceName, xmlPayload, respElId, operation) {
     const data = await r.json().catch(() => ({}));
     if (r.ok && data.ok !== false) {
       setResult(out, data.response || JSON.stringify(data, null, 2), true);
+      ncSteps.push({ dev: deviceName, op: operation || 'get', payload: xmlPayload });   // 1.71.0: for the Python export
     } else {
       out.textContent = '[error] ' + (data.error || data.detail || ('HTTP ' + r.status));
     }
@@ -5196,6 +5604,93 @@ function rcSwitch(id) {
   rcRenderTabs();
   rcPersist();
 }
+// 1.65.0: a curl command -> the fields of a request. Shell-style words (quotes, backslash, line
+// continuations); stops at a pipe or ;/&&/|| (the rest is shell, not the request). $VAR / ${VAR}
+// become Environment variables ({ {VAR} } without the space), so a password stays out of the request.
+function rcParseCurl(text) {
+  const L = String.fromCharCode(123, 123), R = String.fromCharCode(125, 125);   // the two-brace markers
+  const src = String(text || '').replace(/\\\r?\n/g, ' ').trim();
+  const words = []; let w = null, i = 0;
+  const push = () => { if (w !== null) { words.push(w); w = null; } };
+  while (i < src.length) {
+    const c = src[i];
+    if (/\s/.test(c)) { push(); i++; continue; }
+    if (c === '|' || c === ';' || (c === '&' && src[i + 1] === '&')) { push(); break; }
+    if (w === null) w = '';
+    if (c === "'") { const j = src.indexOf("'", i + 1); if (j < 0) return { error: 'Unclosed single quote.' }; w += src.slice(i + 1, j); i = j + 1; continue; }
+    if (c === '"') {
+      i++;
+      while (i < src.length && src[i] !== '"') {
+        if (src[i] === '\\' && i + 1 < src.length && '"\\$`'.includes(src[i + 1])) { w += src[i + 1]; i += 2; }
+        else { w += src[i]; i++; }
+      }
+      if (i >= src.length) return { error: 'Unclosed double quote.' };
+      i++; continue;
+    }
+    if (c === '\\' && i + 1 < src.length) { w += src[i + 1]; i += 2; continue; }
+    w += c; i++;
+  }
+  push();
+  if (!words.length || !/(^|\/)curl$/.test(words[0])) return { error: 'That does not start with curl.' };
+  const vars = s => s.replace(/\$\{(\w+)\}|\$(\w+)/g, (m, a, b) => L + (a || b) + R);
+  const ARG = { X: 'request', H: 'header', u: 'user', d: 'data', o: 'skip', w: 'skip', m: 'skip', A: 'header-ua', e: 'skip', b: 'skip', c: 'skip', E: 'skip', T: 'skip', F: 'form' };
+  const LONG = { '--request': 'request', '--header': 'header', '--user': 'user', '--data': 'data', '--data-raw': 'data',
+                 '--data-binary': 'data', '--data-ascii': 'data', '--data-urlencode': 'data', '--json': 'json', '--url': 'url',
+                 '--output': 'skip', '--write-out': 'skip', '--max-time': 'skip', '--connect-timeout': 'skip',
+                 '--user-agent': 'header-ua', '--cacert': 'skip', '--cert': 'skip', '--key': 'skip', '--cookie': 'skip',
+                 '--cookie-jar': 'skip', '--form': 'form', '--retry': 'skip', '--resolve': 'skip', '--proxy': 'skip' };
+  let method = null, uri = '', user = null, verifyTls = true, json = false;
+  const headers = [], data = [], notes = [];
+  const take = (kind, val) => {
+    if (kind === 'request') method = val.toUpperCase();
+    else if (kind === 'header') { const k = val.indexOf(':'); if (k > 0) headers.push([val.slice(0, k).trim(), vars(val.slice(k + 1).trim())]); }
+    else if (kind === 'header-ua') headers.push(['User-Agent', val]);
+    else if (kind === 'user') user = val;
+    else if (kind === 'data') data.push(val);
+    else if (kind === 'json') { data.push(val); json = true; }
+    else if (kind === 'url') uri = val;
+    else if (kind === 'form') notes.push('-F (form upload) is not supported: left out');
+  };
+  for (let k = 1; k < words.length; k++) {
+    const t = words[k];
+    if (t.startsWith('--')) {
+      const eq = t.indexOf('=');
+      const name = eq > 0 ? t.slice(0, eq) : t;
+      if (name === '--insecure') { verifyTls = false; continue; }
+      if (name === '--get') { method = method || 'GET'; continue; }
+      const kind = LONG[name];
+      if (!kind) continue;                                  // a flag without a value (--silent, --compressed ...)
+      const val = eq > 0 ? t.slice(eq + 1) : words[++k];
+      if (val === undefined) return { error: name + ' needs a value.' };
+      take(kind, val);
+    } else if (t.length > 1 && t[0] === '-') {
+      for (let p = 1; p < t.length; p++) {                    // -sk, -XPOST, -u user:pw
+        const f = t[p];
+        if (f === 'k') { verifyTls = false; continue; }
+        if (f === 'G') { method = method || 'GET'; continue; }
+        if (!ARG[f]) continue;                                // -s -S -v -i -L ...
+        const rest = t.slice(p + 1);
+        const val = rest || words[++k];
+        if (val === undefined) return { error: '-' + f + ' needs a value.' };
+        take(ARG[f], val);
+        break;
+      }
+    } else if (!uri) uri = t;
+  }
+  if (!uri) return { error: 'No URL found in the curl command.' };
+  if (json) {
+    if (!headers.some(h => /^content-type$/i.test(h[0]))) headers.push(['Content-Type', 'application/json']);
+    if (!headers.some(h => /^accept$/i.test(h[0]))) headers.push(['Accept', 'application/json']);
+  }
+  method = method || (data.length ? 'POST' : 'GET');
+  let authUser = null, authPass = null;
+  if (user !== null) { const c = user.indexOf(':'); authUser = vars(c < 0 ? user : user.slice(0, c)); authPass = c < 0 ? '' : vars(user.slice(c + 1)); }
+  let payload = data.join('&');
+  try { if (payload.trim()) payload = JSON.stringify(JSON.parse(payload), null, 2); } catch (e) { /* not JSON: keep as typed */ }
+  const path = uri.split('?')[0].replace(/\/+$/, '').split('/');
+  const name = (method + ' ' + decodeURIComponent(path[path.length - 1] || 'request')).slice(0, 40);
+  return { method, uri: vars(uri), headers, authUser, authPass, payload: vars(payload), verifyTls, name, notes };
+}
 function rcAdd() {
   rcSnapshotActive();
   const req = rcBlank('Request ' + (RC_REQUESTS.length + 1));
@@ -5263,6 +5758,35 @@ function initV18RestconfRequests() {
   }
   document.getElementById('rc-req-add').addEventListener('click', rcAdd);
   document.getElementById('rc-req-dup').addEventListener('click', rcDuplicate);
+  // 1.65.0: Import curl
+  const ciBox = document.getElementById('rc-curl-import');
+  document.getElementById('rc-req-curl').addEventListener('click', () => {
+    ciBox.style.display = ciBox.style.display === 'none' ? 'block' : 'none';
+    document.getElementById('rc-curl-msg').textContent = '';
+    if (ciBox.style.display === 'block') document.getElementById('rc-curl-text').focus();
+  });
+  document.getElementById('rc-curl-cancel').addEventListener('click', () => { ciBox.style.display = 'none'; });
+  document.getElementById('rc-curl-go').addEventListener('click', () => {
+    const msg = document.getElementById('rc-curl-msg');
+    const r = rcParseCurl(document.getElementById('rc-curl-text').value);
+    if (r.error) { msg.style.color = '#dc2626'; msg.textContent = r.error; return; }
+    rcSnapshotActive();
+    const req = rcBlank(r.name);
+    Object.assign(req, {
+      method: r.method, uri: r.uri, headers: r.headers, params: [],
+      authType: r.authUser !== null ? 'basic' : 'none',
+      authUser: r.authUser || '', authPass: r.authPass || '',
+      payload: r.payload, verifyTls: r.verifyTls,
+    });
+    RC_REQUESTS.push(req);
+    RC_ACTIVE = req.id;
+    rcLoadRequest(req);
+    rcRenderTabs();
+    rcPersist();
+    ciBox.style.display = 'none';
+    document.getElementById('rc-curl-text').value = '';
+    if (r.notes.length) { msg.style.color = '#b45309'; msg.textContent = r.notes.join(' · '); ciBox.style.display = 'block'; }
+  });
   const tabs = document.getElementById('rc-req-tabs');
   tabs.addEventListener('click', (e) => {
     const tab = e.target.closest('.rc-req-tab');
@@ -5649,6 +6173,8 @@ function makeTreeCtrl(cfg) {
       items.push(['📁 New folder', () => newFolder(node.id)]);
       items.push(['💾 Save current here', () => saveCurrentInto(node.id)]);
     }
+    if (cfg.scope === 'restconf' && typeof pmDownload === 'function')   // 1.67.0
+      items.push(['⤓ Export (Postman / Bruno)', () => pmDownload(node, node.id === 'root' ? 'RESTCONF' : node.name)]);
     if (node.id !== 'root') {
       items.push(['✏️ Rename', () => renameNode(node)]);
       items.push(['🗑️ Delete', () => delNode(node)]);
@@ -5939,6 +6465,240 @@ RC_CTRLS.xpath = makeTreeCtrl({ scope:'xpath', hostId:'rc-tree-xpath', msgId:'rc
 RC_CTRLS.python = makeTreeCtrl({ scope:'python', hostId:'rc-tree-python', msgId:'rc-msg-python',
   buildPayload: pyBuildPayload, openNode: pyOpen, badge: pyBadge, defaultName: () => 'py-project' });
 
+/* 1.67.0: export saved RESTCONF requests as a Postman Collection v2.1 .json (Bruno imports the same file:
+   Import collection -> Postman collection). One request, a folder, or the whole tree. Secrets are not written:
+   a typed password, token or Authorization value becomes a variable (password / token), so the file can be shared.
+   The two-brace markers are built with fromCharCode because this file is a Jinja template. */
+const PM_L = String.fromCharCode(123, 123), PM_R = String.fromCharCode(125, 125);
+function pmVar(name) { return PM_L + name + PM_R; }
+function pmHasVar(s) { return String(s || '').indexOf(PM_L) >= 0; }
+function pmSecretKey(k) { return /pass(word|wd)?$|secret|token|api[-_]?key/i.test(String(k || '')); }
+
+// a saved node (https or curl) -> the native request shape; null for kinds Postman cannot hold (python)
+function pmNativeFromNode(node) {
+  const r = (node && node.request) || {};
+  const kind = (typeof rcNodeKind === 'function') ? rcNodeKind(node) : (r.kind || 'https');
+  if (kind === 'python') return null;
+  if (kind === 'curl') {
+    const p = rcParseCurl((r.curl && r.curl.command) || '');
+    if (!p || p.error) return null;
+    const headers = {}; (p.headers || []).forEach(h => { headers[h[0]] = h[1]; });
+    return { name: node.name, method: p.method, uri: p.uri, params: {}, headers: headers,
+             auth_type: p.authUser !== null ? 'basic' : 'none', auth_username: p.authUser || '',
+             auth_password: p.authPass || '', auth_token: '', payload: p.payload || null,
+             verify_tls: !!p.verifyTls, variables: {} };
+  }
+  return Object.assign({}, r, { name: node.name || r.name || 'Request' });
+}
+
+function pmItem(req, vars) {
+  const method = String(req.method || 'GET').toUpperCase();
+  const uri = String(req.uri || '');
+  const params = req.params || {};
+  const header = [];
+  let authType = req.auth_type || 'none';
+  let user = req.auth_username || '', pass = req.auth_password || '', token = req.auth_token || '';
+  Object.keys(req.headers || {}).forEach(k => {
+    let v = String(req.headers[k] == null ? '' : req.headers[k]);
+    if (/^authorization$/i.test(k) && !pmHasVar(v)) {
+      if (/^basic\s/i.test(v)) { authType = 'basic'; user = user || pmVar('username'); pass = ''; return; }
+      if (/^bearer\s/i.test(v)) { authType = 'bearer'; token = ''; return; }
+      v = pmVar('token');
+    } else if (pmSecretKey(k) && v && !pmHasVar(v)) v = pmVar('token');
+    header.push({ key: k, value: v });
+  });
+  // an Authorization header that stays (it uses a variable) is the auth; no second one from the auth tab
+  if (header.some(h => /^authorization$/i.test(h.key))) authType = 'none';
+  const request = { method: method, header: header, url: { raw: uri } };
+  const qs = Object.keys(params).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
+  if (qs.length) request.url.raw = uri + (uri.indexOf('?') >= 0 ? '&' : '?') + qs.join('&');
+  const m = uri.match(/^(https?):\/\/([^\/?#]+)([^?#]*)/i);
+  if (m) {
+    request.url.protocol = m[1];
+    request.url.host = [m[2]];
+    request.url.path = m[3].split('/').filter(Boolean);
+  }
+  if (qs.length) request.url.query = Object.keys(params).map(k => ({ key: k, value: String(params[k]) }));
+  if (authType === 'basic') {
+    request.auth = { type: 'basic', basic: [
+      { key: 'username', value: user || pmVar('username'), type: 'string' },
+      { key: 'password', value: (pass && pmHasVar(pass)) ? pass : pmVar('password'), type: 'string' }] };
+  } else if (authType === 'bearer') {
+    request.auth = { type: 'bearer', bearer: [
+      { key: 'token', value: (token && pmHasVar(token)) ? token : pmVar('token'), type: 'string' }] };
+  } else {
+    request.auth = { type: 'noauth' };
+  }
+  let body = req.payload;
+  if (body) {
+    try {
+      const j = JSON.parse(body);
+      (function clean(o) {
+        if (!o || typeof o !== 'object') return;
+        Object.keys(o).forEach(k => {
+          if (typeof o[k] === 'string' && pmSecretKey(k) && o[k] && !pmHasVar(o[k])) o[k] = pmVar(/token|key/i.test(k) ? 'token' : 'password');
+          else clean(o[k]);
+        });
+      })(j);
+      body = JSON.stringify(j, null, 2);
+    } catch (e) { /* not JSON (or has unquoted variables): keep as typed */ }
+    request.body = { mode: 'raw', raw: body, options: { raw: { language: /^\s*</.test(body) ? 'xml' : 'json' } } };
+  }
+  const v = req.variables || {};
+  Object.keys(v).forEach(k => { if (!(k in vars)) vars[k] = pmSecretKey(k) ? '' : String(v[k] == null ? '' : v[k]); });
+  const item = { name: req.name || 'Request', request: request };
+  // keep RESTCONF keys as typed (interface=GigabitEthernet1): Postman and Bruno must not encode '=' or ':'
+  item.protocolProfileBehavior = { disableUrlEncoding: true };
+  if (!req.verify_tls) item.protocolProfileBehavior.strictSSL = false;
+  return item;
+}
+
+// node (folder or request) -> { collection, count, skipped }
+function pmCollectionFromNode(node, title) {
+  const vars = {}; let count = 0, skipped = 0;
+  function walk(n) {
+    if (n.type === 'folder') {
+      return { name: n.name || 'Folder', item: (n.children || []).map(walk).filter(Boolean) };
+    }
+    const req = pmNativeFromNode(n);
+    if (!req) { skipped++; return null; }
+    count++;
+    return pmItem(req, vars);
+  }
+  let items;
+  if (node.type === 'folder') items = (node.children || []).map(walk).filter(Boolean);
+  else { const it = walk(node); items = it ? [it] : []; }
+  const col = {
+    info: { name: title || node.name || 'RESTCONF', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
+            description: 'Exported from Software-Automation-AI. Set host, username, password (and token) in a Postman / Bruno environment.' },
+    item: items,
+  };
+  const vk = Object.keys(vars);
+  if (vk.length) col.variable = vk.map(k => ({ key: k, value: vars[k] }));
+  return { collection: col, count: count, skipped: skipped };
+}
+
+function pmDownload(node, title) {
+  const out = pmCollectionFromNode(node, title);
+  if (!out.count) { alert('Nothing to export: Postman / Bruno can hold https and curl requests only (not Python).'); return; }
+  const name = String(out.collection.info.name).replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '') || 'collection';
+  const blob = new Blob([JSON.stringify(out.collection, null, 2) + '\n'], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name + '.postman_collection.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  const msg = document.getElementById('rc-msg-restconf');
+  if (msg) msg.textContent = 'exported ' + out.count + ' request' + (out.count === 1 ? '' : 's') +
+    (out.skipped ? ' (' + out.skipped + ' python skipped)' : '') + ' → ' + a.download;
+}
+
+// the request open in the editor (saved or not)
+function pmExportCurrent() {
+  const mode = (typeof rcCurrentSubmode === 'function') ? rcCurrentSubmode() : 'https';
+  const p = rcBuildNodePayload(((typeof rcGet === 'function' && rcGet(RC_ACTIVE)) || {}).name || 'Request');
+  if (mode === 'python') { alert('Postman / Bruno cannot hold a Python request; use https or curl.'); return; }
+  pmDownload({ type: 'request', name: p.name || 'Request', request: p }, p.name);
+}
+
+/* 1.68.0: ⎇ Git — RESTCONF collections from / to GitHub, in the Postman v2.1 files Postman and Bruno import.
+   hiTech007 standard repo: Pull for everyone (no token). My repo: Pull and Push with the user's own token
+   (kept on the server in this account only, never sent back to the page). */
+function gitCollectionsForPush() {
+  const root = RC_CTRLS.restconf.findNode('root');
+  const out = {}; let count = 0, skipped = 0;
+  const loose = { type: 'folder', name: 'RESTCONF', children: [] };
+  (root && root.children || []).forEach(n => {
+    if (n.type !== 'folder') { loose.children.push(n); return; }
+    const r = pmCollectionFromNode(n, n.name);
+    count += r.count; skipped += r.skipped;
+    if (r.count) out[n.name.replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '') + '.postman_collection.json'] = r.collection;
+  });
+  if (loose.children.length) {
+    const r = pmCollectionFromNode(loose, 'RESTCONF'); count += r.count; skipped += r.skipped;
+    if (r.count) out['RESTCONF.postman_collection.json'] = r.collection;
+  }
+  return { files: out, count: count, skipped: skipped };
+}
+
+async function gitOpen() {
+  const overlay = document.createElement('div');
+  overlay.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:10000; display:flex; align-items:center; justify-content:center;';
+  const card = document.createElement('div');
+  card.style.cssText = 'background:#0f172a; color:#e2e8f0; border:1px solid #334155; border-radius:10px; width:min(620px,94vw); max-height:88vh; overflow:auto; box-shadow:0 12px 48px rgba(0,0,0,.5); font-size:13px;';
+  const inp = 'width:100%; font-size:13px; padding:6px; margin-top:3px; background:#1e293b; color:#e2e8f0; border:1px solid #334155; border-radius:5px;';
+  card.innerHTML =
+    '<div style="padding:14px 16px; border-bottom:1px solid #1e293b; font-weight:600; display:flex;">⎇ Git — RESTCONF collections' +
+      '<span class="g-x" style="margin-left:auto; cursor:pointer; color:#94a3b8;">✕</span></div>' +
+    '<div style="padding:12px 16px; border-bottom:1px solid #1e293b;">' +
+      '<div style="font-weight:600;">hiTech007 standard</div>' +
+      '<div class="g-std" style="color:#94a3b8; font-size:12px; margin:3px 0 8px;"></div>' +
+      '<button class="small g-pull-std">⤓ Pull standard</button>' +
+      '<div style="color:#64748b; font-size:11.5px; margin-top:6px;">Adds new requests and updates the ones you have not changed; your changes are kept. Edit them freely — you push to your own repo, never to this one.</div>' +
+    '</div>' +
+    '<div style="padding:12px 16px;">' +
+      '<div style="font-weight:600;">My repo <span style="font-weight:400; color:#94a3b8;">(GitHub)</span></div>' +
+      '<label style="display:block; margin-top:8px; color:#94a3b8; font-size:12px;">Repo URL<input class="g-url" placeholder="https://github.com/you/my-collections" style="' + inp + '"></label>' +
+      '<div style="display:flex; gap:8px;">' +
+        '<label style="flex:0 0 140px; margin-top:8px; color:#94a3b8; font-size:12px;">Branch<input class="g-br" value="main" style="' + inp + '"></label>' +
+        '<label style="flex:1; margin-top:8px; color:#94a3b8; font-size:12px;">Token<input class="g-tok" type="password" autocomplete="off" style="' + inp + '"></label>' +
+      '</div>' +
+      '<div style="color:#64748b; font-size:11.5px; margin-top:4px;">GitHub → Settings → Developer settings → Fine-grained token: <b>only this repository</b>, permission <b>Contents: Read and write</b>. Stored in your account only; never shown again.</div>' +
+      '<div style="display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;">' +
+        '<button class="small g-save">Save</button>' +
+        '<button class="small g-del" style="color:#f87171;">Remove</button>' +
+        '<span style="flex:1"></span>' +
+        '<button class="small g-pull">⤓ Pull</button>' +
+        '<button class="small g-push" style="background:#2563eb; color:#fff; border-color:#2563eb;">⤒ Push</button>' +
+      '</div>' +
+      '<input class="g-msg" placeholder="Commit message (optional)" style="' + inp + ' margin-top:8px;">' +
+    '</div>' +
+    '<div class="g-out" style="padding:10px 16px 14px; border-top:1px solid #1e293b; color:#94a3b8; font-size:12px; white-space:pre-wrap; min-height:18px;"></div>';
+  overlay.appendChild(card); document.body.appendChild(overlay);
+  const $ = c => card.querySelector(c), out = $('.g-out');
+  const say = (t, bad) => { out.textContent = t; out.style.color = bad ? '#f87171' : '#94a3b8'; };
+  const close = () => overlay.remove();
+  $('.g-x').onclick = close; overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+  const post = (u, b) => rcStoreApi(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) });
+  function show(s) {
+    $('.g-std').textContent = 'github.com/' + s.standard.repo + ' (' + s.standard.branch + ')';
+    $('.g-url').value = s.repo ? 'https://github.com/' + s.repo : '';
+    $('.g-br').value = s.branch || 'main';
+    $('.g-tok').value = ''; $('.g-tok').placeholder = s.has_token ? '•••••• saved (type to replace)' : 'github_pat_…';
+    $('.g-push').disabled = !(s.repo && s.has_token); $('.g-pull').disabled = !s.repo;
+  }
+  show(await rcStoreApi('/api/git-remote'));
+  function pulled(d) {
+    if (!d.ok) return say(d.error || 'pull failed', true);
+    RC_CTRLS.restconf.applyResult({ ok: true, tree: d.tree });
+    if (typeof rcLoadEnvs === 'function') rcLoadEnvs();
+    say('Pulled ' + d.repo + ' (' + d.branch + '): ' + d.added + ' added, ' + d.updated + ' updated, ' + d.removed +
+        ' removed, ' + d.kept + ' kept (you changed them), ' + d.same + ' unchanged.\nEnvironments: ' + d.envs_added +
+        ' added, ' + d.envs_kept + ' kept (you already have one with that name).');
+  }
+  $('.g-pull-std').onclick = async () => { say('Pulling the standard repo…'); pulled(await post('/api/git-pull', { source: 'standard' })); };
+  $('.g-pull').onclick = async () => { say('Pulling your repo…'); pulled(await post('/api/git-pull', { source: 'mine' })); };
+  $('.g-save').onclick = async () => {
+    const d = await post('/api/git-remote', { url: $('.g-url').value, branch: $('.g-br').value, token: $('.g-tok').value || null });
+    if (!d.ok) return say(d.error, true);
+    show(d); say('Saved.' + (d.has_token ? '' : ' Add a token to push.'));
+  };
+  $('.g-del').onclick = async () => {
+    if (!confirm('Remove your repo and token from this account?')) return;
+    show(await post('/api/git-remote/delete')); say('Removed.');
+  };
+  $('.g-push').onclick = async () => {
+    const c = gitCollectionsForPush();
+    if (!c.count) return say('Nothing to push: no https or curl requests in the RESTCONF tree.', true);
+    say('Pushing ' + c.count + ' requests…');
+    const d = await post('/api/git-push', { collections: c.files, message: $('.g-msg').value });
+    if (!d.ok) return say(d.error || 'push failed', true);
+    say(d.changed ? ('Pushed ' + Object.keys(c.files).length + ' collection file(s), ' + c.count + ' requests' +
+          (c.skipped ? ' (' + c.skipped + ' python skipped)' : '') + ' → ' + d.repo + ' ' + d.branch + ' @ ' + d.commit +
+          (d.deleted ? ', ' + d.deleted + ' old file(s) removed' : '') + '\n' + d.url)
+        : 'Nothing changed — ' + d.repo + ' is already up to date.');
+  };
+}
+
 /* ---------- back-compat shims used elsewhere ---------- */
 async function rcTreeReload() { for (const k in RC_CTRLS) await RC_CTRLS[k].reload(); }
 function rcFindNode(id) { return RC_CTRLS.restconf.findNode(id); }
@@ -6208,7 +6968,40 @@ function apicTokenExp (tok) {
   } catch (e) {}
   try { const m = JSON.parse(localStorage.getItem('hitech.apicTokExp') || '{}'); return m[tok] || 0; } catch (e) { return 0; }
 }
+// 1.67.0: the same for CML. An Environment with cml (the CML address), username and password gets a fresh
+// token / CML_TOKEN before a run that uses it, when it is missing or expires within a minute (CML tokens are JWTs).
+const CML_TOKEN_KEYS = ['token', 'CML_TOKEN'];
+async function rcEnsureCmlToken (texts) {
+  const env = (document.getElementById('rc-env-sel') || {}).value;
+  const v = RC_ENV_VARS || {};
+  if (!env || !(v.cml || v.CML_HOST || v.CML_URL) || !(v.username || v.CML_USERNAME) || !(v.password || v.CML_PASSWORD)) return;
+  const keys = CML_TOKEN_KEYS.filter(k => Object.prototype.hasOwnProperty.call(v, k));
+  const used = keys.filter(k => texts.some(t => t && new RegExp(
+    '\\{\\{\\s*' + k + '\\s*\\}\\}|\\$\\{?' + k + '\\b').test(t)));
+  if (!used.length) return;
+  if (used.every(k => v[k] && apicTokenExp(v[k]) - Date.now() > 60000)) return;
+  const note = msg => ['rc-env-hint', 'curl-env-hint', 'py-env-hint'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.textContent = msg; });
+  note('CML token missing or expired — logging in…');
+  const d = await rcStoreApi('/api/cml-token', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ vars: v }) });
+  if (!d.ok || !d.token) { note('CML token: ' + (d.error || 'login failed')); return; }
+  const nv = Object.assign({}, v);
+  keys.forEach(k => { nv[k] = d.token; });
+  await rcStoreApi('/api/rc-env-save', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: env, vars: nv }) });
+  RC_ENV_VARS = nv;
+  rcEnvHint();
+  const ed = document.getElementById('rc-env-editor'), ta = document.getElementById('rc-env-vars');
+  if (ed && ta && ed.style.display === 'block') {
+    ta.value = Object.entries(nv).map(([k, x]) => `${k} = ${x}`).join('\n');
+  }
+  const exp = apicTokenExp(d.token);
+  note('CML token refreshed in "' + env + '" (' + keys.join(', ') + ')' +
+       (exp ? ' — valid until ' + new Date(exp).toLocaleTimeString() : ''));
+}
 async function rcEnsureApicToken (texts) {
+  await rcEnsureCmlToken(texts);   // 1.67.0
   const env = (document.getElementById('rc-env-sel') || {}).value;
   const v = RC_ENV_VARS || {};
   if (!env || !v.APIC_USERNAME || !v.APIC_PASSWORD || !(v.APIC_BASEURL || v.APIC_HOST)) return;
@@ -7191,6 +7984,9 @@ function initV18CliInteractive() {
   const sendBtn = document.getElementById('cli-int-send');
   if (!openBtn) return;
   let sid = null;
+  // 1.69.0: what was sent in this session and what the device answered, for 🐍 Export → Python
+  let steps = [], stepDev = '';
+  const exportBtn = document.getElementById('cli-int-export');
 
   // v1.26.2: robust response read — returns {ok, status, data, text}
   async function readJson(r) {
@@ -7230,6 +8026,8 @@ function initV18CliInteractive() {
         return;
       }
       sid = res.data.session_id;
+      steps = []; stepDev = dev; exportBtn.disabled = true;
+      document.getElementById('cli-int-export-box').style.display = 'none';
       term.textContent = '';
       append((res.data.prompt && res.data.prompt.trim()) ? res.data.prompt : '[connected — device returned no prompt banner; type a command]\n');
       setConnected(true, res.data.prompt);
@@ -7254,6 +8052,9 @@ function initV18CliInteractive() {
       }
       const data = res.data;
       append(data.output || '');
+      steps.push({ cmd: txt, out: data.output || '', answer: steps.length > 0 && steps[steps.length - 1].prompt,
+                   prompt: !!data.awaiting_input, closed: !!data.closed });
+      exportBtn.disabled = false;
       if (data.closed) {
         append('\n[session closed' + (data.note ? ': ' + data.note : '') + ']\n');
         sid = null; setConnected(false);
@@ -7272,6 +8073,139 @@ function initV18CliInteractive() {
   }
   sendBtn.addEventListener('click', sendText);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendText(); } });
+
+  // 1.70.0: the export is a clean script, not a replay. Commands the device refused are left out, the recorded
+  // output is not copied in, and each "show" is run and parsed into Python data (Genie, else TextFSM, else text).
+  const REFUSED = /%\s*(Invalid|Incomplete|Ambiguous|Unknown|Unrecognized|Bad)|Invalid (command|input)|Syntax error|Command rejected|^\s*\^\s*$/mi;
+  const CONF_START = /^\s*conf(i(g(u(r(e)?)?)?)?)?(\s+t(e(r(m(i(n(a(l)?)?)?)?)?)?)?)?\s*$/i;
+  const CONF_END = /^\s*(end|\x1a)\s*$/i;
+  function pyName(cmd, used) {                 // "show ip int brief" -> ip_int_brief
+    let n = cmd.toLowerCase().replace(/^\s*(sh(o(w)?)?)\s+/, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'output';
+    if (/^\d/.test(n)) n = 'cmd_' + n;
+    n = n.slice(0, 40); let k = n, i = 2;
+    while (used.has(k)) k = n + '_' + (i++);
+    used.add(k); return k;
+  }
+  function planSteps() {                       // -> {items: [...], skipped: [...]}
+    const items = [], skipped = []; let conf = null;
+    steps.forEach(st => {
+      const cmd = (st.cmd || '').trim();
+      if (!cmd) return;
+      if (REFUSED.test(st.out || '')) { skipped.push(cmd); return; }
+      if (CONF_START.test(cmd)) { conf = []; items.push({ kind: 'config', cmds: conf }); return; }
+      if (conf) { if (CONF_END.test(cmd)) conf = null; else conf.push(cmd); return; }
+      if (st.answer) { const last = items[items.length - 1]; if (last && last.kind === 'exec') { last.answers.push(cmd); return } }
+      if (/^\s*sh(o(w)?)?\s/i.test(cmd)) items.push({ kind: 'show', cmd: cmd });
+      else items.push({ kind: 'exec', cmd: cmd, answers: [] });
+    });
+    return { items: items.filter(it => it.kind !== 'config' || it.cmds.length), skipped: skipped };
+  }
+  async function buildPython() {
+    let info = {};
+    try { const r = await fetch('/api/devices/connect-info/' + encodeURIComponent(stepDev) + '?transport=cli'); if (r.ok) info = await r.json(); } catch (e) {}
+    const types = { 'cisco-iosxe': 'cisco_xe', 'cisco-nxos': 'cisco_nxos', 'cisco-iosxr': 'cisco_xr', 'cisco-ios': 'cisco_ios' };
+    const when = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const plan = planSteps(), used = new Set();
+    const Q = '"' + '""';
+    const L = [];
+    L.push(Q + 'Commands of the interactive CLI session on ' + stepDev + ' (' + when + ' UTC), as a Netmiko script.');
+    L.push('');
+    L.push('Each "show" command is printed as on the CLI, then turned into Python data (a dict) with a Genie parser; when Genie has no');
+    L.push('parser for it, TextFSM (ntc-templates) is tried; else you get the plain text. Configuration is sent with');
+    L.push('send_config_set. Commands the device refused in the session are left out.');
+    L.push('');
+    L.push('Needs:  pip install netmiko "pyats[library]"     (Genie; on Windows use WSL, Genie runs on Linux/macOS)');
+    L.push('Run:    export DEVICE_PASSWORD=...   then   python3 ' + stepDev + '_session.py');
+    L.push(Q);
+    if (plan.skipped.length) {
+      L.push('# Left out: the device refused these in the session:');
+      plan.skipped.forEach(c => L.push('#   ' + c));
+    }
+    L.push('import json');
+    L.push('import os');
+    L.push('');
+    L.push('from netmiko import ConnectHandler');
+    L.push('');
+    L.push('device = {');
+    L.push('    "device_type": ' + JSON.stringify(types[info.device_type] || 'cisco_xe') + ',');
+    L.push('    "host": ' + JSON.stringify(info.host || stepDev) + ',');
+    L.push('    "port": ' + (parseInt(info.port_ssh || info.port, 10) || 22) + ',');
+    L.push('    "username": os.environ.get("DEVICE_USERNAME", ' + JSON.stringify(info.username || 'admin') + '),');
+    L.push('    "password": os.environ["DEVICE_PASSWORD"],');
+    L.push('}');
+    L.push('');
+    L.push('');
+    L.push('def run_show(conn, command):');
+    L.push('    """Run a show command; return a dict/list when a parser knows it, else the text."""');
+    L.push('    try:');
+    L.push('        data = conn.send_command(command, use_genie=True)       # Genie parser');
+    L.push('    except Exception:                                           # Genie not installed');
+    L.push('        data = conn.send_command(command)');
+    L.push('    if isinstance(data, str):                                   # no Genie parser: try TextFSM');
+    L.push('        try:');
+    L.push('            data = conn.send_command(command, use_textfsm=True)');
+    L.push('        except Exception:');
+    L.push('            pass');
+    L.push('    return data');
+    L.push('');
+    L.push('');
+    L.push('def show(title, data):');
+    L.push('    """Print parsed data as indented JSON, or the text as it is."""');
+    L.push('    print(f"===== {title} =====")');
+    L.push('    print(json.dumps(data, indent=2) if isinstance(data, (dict, list)) else data)');
+    L.push('');
+    L.push('');
+    L.push('with ConnectHandler(**device) as conn:');
+    if (!plan.items.length) L.push('    pass  # the session had no command the device accepted');
+    let n = 0;
+    plan.items.forEach(it => {
+      n++;
+      L.push('');
+      if (it.kind === 'show') {
+        const v = pyName(it.cmd, used);
+        L.push('    # ' + n + '. ' + it.cmd);
+        L.push('    print(conn.send_command(' + JSON.stringify(it.cmd) + '))   # as on the CLI');
+        L.push('    ' + v + ' = run_show(conn, ' + JSON.stringify(it.cmd) + ')   # the same as Python data');
+        L.push('    show(' + JSON.stringify(it.cmd + ' (parsed)') + ', ' + v + ')');
+        L.push('    # ' + v + ': a dict (Genie) or a list of rows (TextFSM) you can loop over; plain text if no parser knows it');
+      } else if (it.kind === 'config') {
+        L.push('    # ' + n + '. configuration (conf t ... end)');
+        L.push('    config = [');
+        it.cmds.forEach(c => L.push('        ' + JSON.stringify(c) + ','));
+        L.push('    ]');
+        L.push('    print(conn.send_config_set(config))');
+      } else {
+        L.push('    # ' + n + '. ' + it.cmd + (it.answers.length ? '   (the device asks for an answer)' : ''));
+        if (it.answers.length) {
+          L.push('    out = conn.send_command_timing(' + JSON.stringify(it.cmd) + ', read_timeout=60)');
+          it.answers.forEach(a => L.push('    out += conn.send_command_timing(' + JSON.stringify(a) + ', read_timeout=60)   # your answer'));
+          L.push('    print(out)');
+        } else {
+          L.push('    print(conn.send_command_timing(' + JSON.stringify(it.cmd) + ', read_timeout=60))');
+        }
+      }
+    });
+    return L.join('\n') + '\n';
+  }
+  exportBtn.addEventListener('click', async () => {
+    if (!steps.length) return;
+    const code = await buildPython();
+    document.getElementById('cli-int-export-code').textContent = code;
+    const pl = planSteps();
+    document.getElementById('cli-int-export-note').textContent = pl.items.length + ' step' + (pl.items.length === 1 ? '' : 's') +
+      (pl.skipped.length ? ' · ' + pl.skipped.length + ' refused command' + (pl.skipped.length === 1 ? '' : 's') + ' left out' : '') +
+      ' · show commands parsed into Python data · password from $DEVICE_PASSWORD (never written into the file)';
+    document.getElementById('cli-int-export-box').style.display = 'block';
+  });
+  document.getElementById('cli-int-export-copy').addEventListener('click', () => {
+    navigator.clipboard.writeText(document.getElementById('cli-int-export-code').textContent);
+  });
+  document.getElementById('cli-int-export-dl').addEventListener('click', () => {
+    const blob = new Blob([document.getElementById('cli-int-export-code').textContent], { type: 'text/x-python' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = (stepDev || 'cli').replace(/[^\w.-]+/g, '_') + '_session.py';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
 
   closeBtn.addEventListener('click', async () => {
     if (sid) { try { await fetch('/api/cli-interactive/close', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ session_id: sid }) }); } catch (e) {} }
@@ -9697,10 +10631,11 @@ function initV18Yang() {
     const node = lastSelNode;
     if (!node) { setStatus('Select a data node in the tree first', true); return; }
     if (!DATA_KW.includes(node.keyword)) { setStatus('Pick a container/list/leaf node', true); return; }
+    await fillApiDevs('yang-rc-dev');
     const dev = document.getElementById('yang-rc-dev');
-    let host = '';
-    try { if (!apiDevices.length) { const r = await fetch('/api/devices'); apiDevices = (await r.json()).devices || []; }
-          const d0 = apiDevices[0]; host = d0 ? (d0.host + ':443') : ''; } catch (e) {}
+    const devName = dev.value || '';
+    const host = dev.selectedOptions[0] ? dev.selectedOptions[0].dataset.host : '';
+    if (!devName) { setStatus('Pick a device (RESTCONF tab) first: Try it out is sent to it', true); return; }
     setStatus('Generating OpenAPI…');
     try {
       // v1.38.1: send the node's FULL subtree (deep, stripped of UI-only fields)
@@ -9728,7 +10663,7 @@ function initV18Yang() {
       const d = await api('/api/yang/openapi', {method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({node: nodePayload, chain: chainSlim, meta: treeMeta, host})});
       lastSpec = d.spec;
-      openSwagger(d.spec, node.name);
+      openSwagger(d.spec, node.name, devName);
       const n = Object.keys(d.spec.paths || {}).length;
       const truncated = (function has(x){ if (x.truncated) return true; return (x.children||[]).some(has); })(nodePayload);
       setStatus('OpenAPI generated for ' + node.name + ' — ' + n + ' resource path(s)' +
@@ -9736,16 +10671,30 @@ function initV18Yang() {
     } catch (e) { setStatus(e.message, true); }
   });
 
-  function openSwagger(spec, name) {
-    document.getElementById('yang-openapi-title').textContent = name + ' — ' + Object.keys(spec.paths)[0];
+  function openSwagger(fullSpec, name, devName) {
+    document.getElementById('yang-openapi-title').textContent = name + ' — ' + Object.keys(fullSpec.paths)[0] +
+      (devName ? '  ·  Try it out → ' + devName : '');
     document.getElementById('yang-openapi-modal').style.display = 'block';
     const mount = document.getElementById('yang-swagger');
+    const box = document.getElementById('yang-openapi-search');
+    box.value = ''; box.oninput = () => { clearTimeout(box._t); box._t = setTimeout(() => { mount.innerHTML = ''; render(); }, 250); };
     mount.innerHTML = '<div style="padding:16px; color:#64748b;">Rendering Swagger-UI…</div>';
     const render = () => {
       try {
+        const spec = specSearch(fullSpec, box.value);
+        document.getElementById('yang-openapi-count').textContent =
+          Object.keys(spec.paths).length + ' of ' + Object.keys(fullSpec.paths).length + ' paths';
         window.SwaggerUIBundle({spec, domNode: mount, deepLinking: false,
-          tryItOutEnabled: true, defaultModelsExpandDepth: 0,
-          presets: [window.SwaggerUIBundle.presets.apis]});
+          tryItOutEnabled: true, defaultModelsExpandDepth: 0, showMutatedRequest: false,
+          presets: [window.SwaggerUIBundle.presets.apis],
+          // 1.73.0: the browser cannot reach lab devices: the server sends it, with the inventory login
+          requestInterceptor: (q) => {
+            if (!devName || String(q.url).indexOf('/api/restconf-proxy') >= 0) return q;
+            const body = q.body == null ? null : (typeof q.body === 'string' ? q.body : JSON.stringify(q.body));
+            q.body = JSON.stringify({ device_name: devName, method: q.method || 'GET', url: q.url, headers: q.headers || {}, body });
+            q.url = '/api/restconf-proxy'; q.method = 'POST'; q.headers = { 'Content-Type': 'application/json' };
+            return q;
+          }});
       } catch (e) {
         mount.innerHTML = '<div style="padding:16px; color:#b91c1c;">Swagger-UI failed to render (' +
           escapeHtml(String(e)) + '). Raw spec below — use ⬇ JSON / ⬇ YAML to download.</div>' +
@@ -10024,13 +10973,16 @@ function initV18Yang() {
 
   // ================= v1.34.0: RESTCONF-YANG / NETCONF-YANG tabs =================
   let apiDevices = [];
+  // 1.73.0: read the inventory every time (lab devices arrive when the lab starts, at the CML's
+  // forwarded ports), keep the choice, and give each option its RESTCONF host:port
+  function rcHostOf(x) { const p = parseInt(x.port_restconf, 10) || 443; return (x.host || '') + (p === 443 ? '' : ':' + p); }
   async function fillApiDevs(id) {
-    if (!apiDevices.length) {
-      try { const r = await fetch('/api/devices'); const d = await r.json(); apiDevices = d.devices || []; } catch (e) {}
-    }
+    try { const r = await fetch('/api/devices'); const d = await r.json(); apiDevices = d.devices || []; } catch (e) {}
     const sel = document.getElementById(id);
-    if (sel && !sel.options.length)
-      sel.innerHTML = apiDevices.map(x => `<option value="${escapeHtml(x.name)}" data-host="${escapeHtml(x.host || '')}">${escapeHtml(x.name)}</option>`).join('');
+    if (!sel) return;
+    const keep = sel.value;
+    sel.innerHTML = apiDevices.map(x => `<option value="${escapeHtml(x.name)}" data-host="${escapeHtml(rcHostOf(x))}">${escapeHtml(x.name)} (${escapeHtml(rcHostOf(x))})</option>`).join('');
+    if (keep && apiDevices.some(x => x.name === keep)) sel.value = keep;
   }
 
   async function renderApiList(which) {
@@ -11908,6 +12860,121 @@ function copyPlain(text, b) {
   pill.addEventListener('click', check);
   check();
   setInterval(check, 60000);
+})();
+</script>
+<script>
+// 1.63.0: search the whole app. Built from the page itself when the box is first used, so it never goes
+// out of date: every menu entry, and every heading and help section (<details>) inside each tool. A result
+// switches to that tool (as its menu entry would), opens a closed help section, and scrolls to it.
+(function () {
+  const input = document.getElementById('asrInput'), panel = document.getElementById('asrPanel')
+  if (!input) return
+  const norm = t => String(t || '').replace(/\s+/g, ' ').trim()
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+  let items = null, hits = [], sel = 0
+  function navFor (target) { return document.querySelector('.v18-nav-item[data-target="' + target + '"]') }
+  function targetOf (el) {
+    const pane = el.closest('[id^="cfgmgmt-pane-"]')
+    if (pane) return pane.id.replace('cfgmgmt-pane-', '')
+    const sec = el.closest('.v18-section')
+    if (!sec) return null
+    const t = sec.id.replace(/^v18-/, '').replace(/-section$/, '')
+    return t === 'cfgmgmt' ? 'netconf' : t
+  }
+  function build () {
+    const out = [], seen = new Set()
+    document.querySelectorAll('.v18-nav-item[data-target]').forEach(a => {
+      const title = norm(a.textContent)
+      out.push({ target: a.dataset.target, where: 'Menu', title, text: a.title || '', el: null })
+    })
+    document.querySelectorAll('.v18-section h2, .v18-section h3, .v18-section h4, .v18-section summary').forEach(h => {
+      const target = targetOf(h); if (!target || !navFor(target)) return
+      const title = norm(h.textContent); if (title.length < 3) return
+      const key = target + '|' + title; if (seen.has(key)) return; seen.add(key)
+      let text = ''
+      if (h.tagName === 'SUMMARY') text = norm(h.parentElement.textContent.replace(h.textContent, ''))
+      else { let n = h.nextElementSibling, k = 0; while (n && k < 3 && !/^H[1-4]$/.test(n.tagName)) { text += ' ' + norm(n.textContent); n = n.nextElementSibling; k++ } }
+      out.push({ target, where: norm(navFor(target).textContent), title, text: norm(text).slice(0, 600), el: h })
+    })
+    out.forEach(it => { it.hay = (it.title + ' ' + it.where + ' ' + it.text).toLowerCase() })
+    return out
+  }
+  function snippet (text, ws) {
+    const low = text.toLowerCase(); let at = -1
+    for (const w of ws) { at = low.indexOf(w); if (at !== -1) break }
+    const from = Math.max(0, at - 50), raw = (from ? '… ' : '') + text.slice(from, from + 160) + (text.length > from + 160 ? ' …' : '')
+    return mark(esc(raw), ws)
+  }
+  function mark (html, ws) {
+    return html.replace(new RegExp('(' + ws.map(w => esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi'), '<mark>$1</mark>')
+  }
+  function render () {
+    if (!items) items = build()
+    const q = input.value.trim(), ws = q.toLowerCase().split(/\s+/).filter(Boolean)
+    if (!ws.length) { panel.hidden = true; return }
+    hits = items.filter(it => {
+      const nav = navFor(it.target)
+      return nav && nav.offsetParent !== null && ws.every(w => it.hay.includes(w))   // only tools this visitor can open
+    }).map(it => ({ it, s: ws.reduce((n, w) => n + (it.title.toLowerCase().includes(w) ? 5 : 0) + (it.where === 'Menu' ? 3 : 0) + (it.text.toLowerCase().includes(w) ? 1 : 0), 0) }))
+      .sort((a, b) => b.s - a.s).slice(0, 40).map(x => x.it)
+    sel = 0
+    panel.innerHTML = (hits.length ? `<div class="asr-meta">${hits.length} result${hits.length === 1 ? '' : 's'} · ↑↓ to choose · Enter to open · Esc to close</div>`
+                                   : `<div class="asr-meta">No results for “${esc(q)}”</div>`) +
+      hits.map((it, i) => `<a class="asr-hit${i === sel ? ' sel' : ''}" data-i="${i}"><span class="w">${esc(it.where)}</span>` +
+        `<b>${mark(esc(it.title), ws)}</b>${it.text ? `<span class="t">${snippet(it.text, ws)}</span>` : ''}</a>`).join('')
+    panel.hidden = false
+  }
+  function go (i) {
+    const it = hits[i]; if (!it) return
+    panel.hidden = true; input.blur()
+    const nav = navFor(it.target); if (nav) nav.click()
+    if (!it.el) return
+    setTimeout(() => {
+      const d = it.el.closest('details'); if (d) d.open = true
+      it.el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      it.el.classList.add('asr-flash'); setTimeout(() => it.el.classList.remove('asr-flash'), 2200)
+    }, 150)
+  }
+  input.addEventListener('input', render)
+  input.addEventListener('focus', () => { items = null; render() })     // fresh: tools may have appeared since
+  input.addEventListener('keydown', e => {
+    const n = hits.length
+    if (e.key === 'ArrowDown' && n) { sel = (sel + 1) % n; e.preventDefault() }
+    else if (e.key === 'ArrowUp' && n) { sel = (sel - 1 + n) % n; e.preventDefault() }
+    else if (e.key === 'Enter') { e.preventDefault(); go(sel); return }
+    else if (e.key === 'Escape') { panel.hidden = true; input.blur(); return }
+    else return
+    panel.querySelectorAll('.asr-hit').forEach(a => a.classList.toggle('sel', Number(a.dataset.i) === sel))
+    const c = panel.querySelector('.asr-hit.sel'); if (c) c.scrollIntoView({ block: 'nearest' })
+  })
+  panel.addEventListener('mousedown', e => { const a = e.target.closest('.asr-hit'); if (!a) return; e.preventDefault(); go(Number(a.dataset.i)) })
+  input.addEventListener('blur', () => setTimeout(() => { panel.hidden = true }, 150))
+  document.addEventListener('keydown', e => {
+    const a = document.activeElement || {}, tag = a.tagName || ''
+    const typing = /INPUT|TEXTAREA|SELECT/.test(tag) || a.isContentEditable || (a.closest && a.closest('.cm-editor, .CodeMirror, .monaco-editor, .xterm'))
+    if ((e.key === '/' && !typing) || (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); input.focus(); input.select() }
+  })
+})()
+</script>
+
+<script>
+/* 1.67.0: menu drop-down next to ≡ */
+(function () {
+  const side = document.getElementById('v18-sidebar'), btn = document.getElementById('v18-menu-btn');
+  if (!side || !btn) return;
+  const label = () => {
+    const a = side.querySelector('.v18-nav-item.active');
+    btn.innerHTML = (a ? a.textContent.trim() : 'Menu') + ' <span aria-hidden="true">▾</span>';
+  };
+  const open = on => { side.classList.toggle('menu-open', on); btn.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+  btn.addEventListener('click', e => { e.stopPropagation(); open(!side.classList.contains('menu-open')); });
+  side.querySelector('.v18-nav-links').addEventListener('click', e => {
+    if (e.target.closest('.v18-nav-item')) setTimeout(() => { label(); open(false); }, 0);
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('.v18-nav-links') && e.target !== btn) open(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
+  new MutationObserver(label).observe(side.querySelector('.v18-nav-links'), { subtree: true, attributes: true, attributeFilter: ['class'] });
+  label();
 })();
 </script>
 </body>

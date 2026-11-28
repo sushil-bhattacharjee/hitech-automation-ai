@@ -989,7 +989,7 @@
             "request": {
               "name": "Request 2",
               "method": "POST",
-              "uri": "https://192.168.89.100/api/v0/authenticate",
+              "uri": "https://{{host}}/api/v0/authenticate",
               "params": {},
               "headers": {
                 "Content-Type": "application/json"
@@ -999,7 +999,7 @@
               "auth_password": "",
               "auth_token": "",
               "device_name": "",
-              "payload": "{\n  \"username\": \"admin\",\n  \"password\": \"97249_NEC\"\n}",
+              "payload": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
               "verify_tls": false,
               "variables": {},
               "kind": "https",
@@ -1086,7 +1086,7 @@
               "name": "CML-Token",
               "kind": "curl",
               "curl": {
-                "command": "curl -k -X POST 'https://192.168.89.100/api/v0/authenticate' \\\n  -H 'Content-Type: application/json' \\\n  --data '{\"username\":\"admin\",\"password\":\"97249_NEC\"}'"
+                "command": "curl -k -X POST 'https://{{host}}/api/v0/authenticate' \\\n  -H 'Content-Type: application/json' \\\n  --data '{\"username\":\"{{username}}\",\"password\":\"{{password}}\"}'"
               }
             }
           },

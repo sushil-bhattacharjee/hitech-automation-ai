@@ -209,6 +209,24 @@ NETCONF_TOOL_DEFINITIONS: list[ToolDefinition] = [
     ),
 
     ToolDefinition(
+        name="propose_save_config",
+        description=(
+            "Propose saving a device's running-config to its startup-config (what 'write memory' / "
+            "'copy running-config startup-config' do), so changes survive a reload. REQUIRES HUMAN "
+            "APPROVAL. Uses NETCONF: the cisco-ia save-config RPC on IOS-XE, copy-config running -> "
+            "startup on NX-OS. Edits made with propose_edit_config / RESTCONF only change the running "
+            "config; call this after they are applied and verified."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "device_name": {"type": "string"},
+            },
+            "required": ["device_name"],
+        },
+    ),
+
+    ToolDefinition(
         name="apply_edit_config",
         description=(
             "Apply a previously approved NETCONF edit-config payload. Can ONLY "
@@ -235,7 +253,7 @@ def get_netconf_tool_definitions() -> list[ToolDefinition]:
 
 
 # Set of names — used by the loop to know which tools require approval.
-WRITE_TOOL_NAMES = {"propose_edit_config", "apply_edit_config"}
+WRITE_TOOL_NAMES = {"propose_edit_config", "propose_save_config", "apply_edit_config"}
 
 
 # ============================================================ #
@@ -252,6 +270,7 @@ class PendingProposal:
     config_xml: str
     summary: str
     diff_text: str = ""
+    action: str = "edit"              # 1.64.2: "edit" (edit-config) | "save" (running -> startup)
     approved: Optional[bool] = None   # None = waiting, True = approved, False = rejected
     created_at: float = field(default_factory=lambda: __import__("time").time())
 
@@ -667,6 +686,25 @@ def _sync_apply(d: inventory.Device, config_xml: str) -> str:
     return _with_retry(d, _op)
 
 
+SAVE_RPC_IOSXE = '<save-config xmlns="http://cisco.com/yang/cisco-ia"/>'
+
+
+def _sync_save(d: inventory.Device) -> str:
+    """1.64.2: running-config -> startup-config over NETCONF ('write memory').
+
+    IOS-XE has no startup datastore over NETCONF; it saves with the cisco-ia save-config RPC.
+    NX-OS (and other devices with :startup) take a standard copy-config running -> startup.
+    """
+    def _op(m):
+        if d.device_type == "cisco-iosxe":
+            from ncclient.xml_ import to_ele
+            reply = m.dispatch(to_ele(SAVE_RPC_IOSXE))
+            return f"saved running-config to startup-config (cisco-ia save-config): {str(reply)[:300]}"
+        m.copy_config(source="running", target="startup")
+        return "saved running-config to startup-config (copy-config running -> startup)"
+    return _with_retry(d, _op)
+
+
 def _wrap_config(inner_xml: str) -> str:
     """Wrap a payload in <config> if the user didn't include one."""
     s = inner_xml.strip()
@@ -851,6 +889,35 @@ async def tool_propose_edit_config(args: dict) -> dict:
     }
 
 
+async def tool_propose_save_config(args: dict) -> dict:
+    """1.64.2: stage a save (running -> startup); return the APPROVAL_PENDING marker."""
+    d, err = _resolve_device(args.get("device_name", ""))
+    if err:
+        return {"error": err}
+    if d.read_only:
+        return {"error": f"Device '{d.name}' is marked read_only=true in the inventory; not saving."}
+    how = ("cisco-ia save-config RPC (= write memory)" if d.device_type == "cisco-iosxe"
+           else "copy-config running -> startup (= copy running-config startup-config)")
+    rpc = (SAVE_RPC_IOSXE if d.device_type == "cisco-iosxe"
+           else "<copy-config><target><startup/></target><source><running/></source></copy-config>")
+    summary = f"Save the running-config of {d.name} to its startup-config: {how}"
+    proposal_id = "prop_" + uuid.uuid4().hex[:12]
+    _PENDING[proposal_id] = PendingProposal(
+        proposal_id=proposal_id, device_name=d.name, config_xml=rpc, summary=summary,
+        diff_text=f"running-config -> startup-config on {d.name}", action="save",
+    )
+    audit.log_event("approval_request", proposal_id=proposal_id, device=d.name, summary=summary,
+                    config_xml_preview=rpc)
+    return {
+        APPROVAL_PENDING: True,
+        "proposal_id": proposal_id,
+        "device_name": d.name,
+        "summary": summary,
+        "diff_text": f"running-config -> startup-config on {d.name}",
+        "config_xml": rpc,
+    }
+
+
 async def tool_apply_edit_config(args: dict) -> str:
     proposal_id = (args.get("proposal_id") or "").strip()
     if not proposal_id:
@@ -873,7 +940,10 @@ async def tool_apply_edit_config(args: dict) -> str:
 
     audit.log_event("write_applied_start", proposal_id=proposal_id, device=d.name)
     try:
-        result = await _run_blocking(_sync_apply, d, p.config_xml)
+        if p.action == "save":                       # 1.64.2: propose_save_config
+            result = await _run_blocking(_sync_save, d)
+        else:
+            result = await _run_blocking(_sync_apply, d, p.config_xml)
     except Exception as e:
         log.exception("apply_edit_config failed")
         audit.log_event(
@@ -903,6 +973,7 @@ NETCONF_HANDLERS = {
     "get_state":             tool_get_state,
     "validate_config_xml":   tool_validate_config_xml,
     "propose_edit_config":   tool_propose_edit_config,
+    "propose_save_config":   tool_propose_save_config,
     "apply_edit_config":     tool_apply_edit_config,
 }
 

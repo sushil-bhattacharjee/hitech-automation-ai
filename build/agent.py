@@ -110,8 +110,23 @@ class _PausedRun:
     pending_tool_call_id: str
     pending_proposal_id: str
     max_tokens: int = 2048                 # v1.7.0
+    # 1.64.1 — tool calls of the same assistant turn AFTER the paused one. They never ran, but the
+    # model's API needs a tool_result for every tool_use, so resume answers them as "not run".
+    skipped_tool_call_ids: list = field(default_factory=list)
 
 _PAUSED_RUNS: dict[str, _PausedRun] = {}
+
+# 1.64.1 — what the model is told about a call it made in the same turn as a paused change
+SKIPPED_TOOL_RESULT = ("Not run: the run paused for approval of an earlier change in the same step. "
+                       "If this call is still needed, make it again now (a change will ask for approval again).")
+
+
+def _calls_after(tool_calls, tc) -> list:
+    """Ids of the tool calls in tool_calls that come after tc (the ones not run when tc paused)."""
+    for i, t in enumerate(tool_calls):
+        if t is tc:
+            return [later.id for later in tool_calls[i + 1:]]
+    return []
 
 
 async def run_agent(
@@ -138,7 +153,7 @@ async def run_agent(
     try:                                   # v1.51.0: connect cml-mcp if configured
         from tools import mcp_bridge
         if await mcp_bridge.ensure_ready() and mcp_bridge.tool_definitions():
-            system_prompt = (system_prompt or "") + mcp_bridge.SYSTEM_HINT
+            system_prompt = (system_prompt or "") + mcp_bridge.system_hint()
     except Exception:
         log.exception("cml-mcp bridge")
     tools = get_tool_definitions()
@@ -359,6 +374,7 @@ async def run_agent(
                     pending_tool_call_id=tc.id,
                     pending_proposal_id=pending_info.get("proposal_id", ""),
                     max_tokens=max_tokens,
+                    skipped_tool_call_ids=_calls_after(resp.tool_calls, tc),
                 )
                 log.info("agent paused for approval run_id=%s proposal=%s",
                          run_id, pending_info.get("proposal_id"))
@@ -565,6 +581,15 @@ async def _continue_loop(paused: _PausedRun) -> AgentResult:
     """The same logic as run_agent's main loop, but starting from a snapshot."""
     tools = get_tool_definitions()
     history = paused.history
+    # 1.64.1 — the paused call has its result by now (approved/rejected). The calls the model made in
+    # the same turn AFTER it never ran: answer each one, or the API rejects the next request
+    # ("tool_use ids were found without tool_result blocks"). Both resume paths come through here.
+    for skipped_id in paused.skipped_tool_call_ids:
+        history.append(ChatMessage(role="tool", content=SKIPPED_TOOL_RESULT, tool_call_id=skipped_id))
+        trace_note = AgentStep(kind="tool_result", iteration=paused.iteration, tool_name="(not run)",
+                               tool_result=SKIPPED_TOOL_RESULT, is_error=False)
+        paused.trace.append(trace_note)
+    paused.skipped_tool_call_ids = []
     trace = paused.trace
     total_in = paused.total_in
     total_out = paused.total_out
@@ -670,6 +695,7 @@ async def _continue_loop(paused: _PausedRun) -> AgentResult:
                     pending_tool_call_id=tc.id,
                     pending_proposal_id=pending_info.get("proposal_id", ""),
                     max_tokens=paused.max_tokens,
+                    skipped_tool_call_ids=_calls_after(resp.tool_calls, tc),
                 )
                 _cleanup_cont()
                 return AgentResult(

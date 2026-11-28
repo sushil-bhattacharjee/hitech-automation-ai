@@ -1,4 +1,233 @@
+## hitech_automation_ai.1.73.0 — 2026-11-28
+
+- YANG › RESTCONF › Generate API (Swagger):
+  - **🔍 Search** box: keeps the paths whose URL, summary or tags contain every word typed (e.g.
+    `interface loopback`), with "N of M paths". The same search in 🧪 CML API and 📦 NetBox API.
+  - **Works with lab devices:** the spec now uses the **selected** device's real address and RESTCONF port
+    (lab devices sit at the CML's forwarded ports; it used the first device on :443), the device list is
+    re-read every time (lab devices arrive when the lab starts), and **Try it out** is sent by the server
+    (`/api/restconf-proxy`: inventory login, only `/restconf/...`, read-only devices GET only, public-mode guard)
+    because the browser cannot reach lab devices. The curl Swagger shows is the device's own URL.
+  - The device picker shows host:port; the RESTCONF curl preview uses the real port.
+
+## hitech_automation_ai.1.72.0 — 2026-11-28
+
+- New menu items **🧪 CML API** and **📦 NetBox API**: every endpoint of each REST API in Swagger-UI, with Try it out
+  for GET / POST / PUT / PATCH / DELETE.
+  - The spec is read live from the host (CML: `/api/v0/openapi.json`; NetBox: `/api/schema/`), so it matches its version.
+  - Address and login come from an Environment (CML: `cml`, `username`, `password`; NetBox: `netbox`, `token`); the
+    server adds the login to every call (CML Bearer token from `/api/v0/authenticate`, kept 20 min and renewed on
+    401; NetBox `Token …`, or `Bearer …` for v2 `nbt_` tokens). The page never holds the password or token.
+  - Requests may only go to the Environment's host; CML changes to licensing, system, users and groups are refused
+    (GET is fine). Public site: the usual address guard applies.
+  - New starter Environment `netbox-env` (`netbox`, `token`), filled once NetBox runs in the workstation.
+- Code: `build/tools/api_explorer.py`, `/api/apix/spec`, `/api/apix/call`.
+- 📖 Docs: **MCP basics** with cml-mcp: what an MCP server is, `tools/list` and `tools/call`, which CML REST call
+  each tool makes, five things to try in AI Chat, then the same by hand in 🧪 CML API.
+
+## hitech_automation_ai.1.71.0 — 2026-11-27
+
+- NETCONF › XML payload and Jinja: new **🐍 Export as Python**, like the CLI export. Every request the selected
+  device accepted in this browser session (get, get-config, edit-config; refused ones are left out) becomes an
+  ncclient script: each get / get-config prints the reply XML as the device sent it, then the same as Python data
+  (xmltodict dict, named after the filter, e.g. `system_bd_items`); edit-config sends the config and prints `<ok/>`.
+  No recorded replies in the script; password from `$DEVICE_PASSWORD`.
+
+## hitech_automation_ai.1.70.1 — 2026-11-27
+
+- Netmiko export: each `show` command is first printed as on the CLI (`print(conn.send_command(...))`), then
+  parsed into Python data as in 1.70.0.
+
+## hitech_automation_ai.1.70.0 — 2026-11-27
+
+- CLI › Interactive › Export as Netmiko Python: a clean script instead of a replay.
+  - Commands the device refused in the session (`% Invalid command`, `% Incomplete`, …) are left out, listed in a
+    comment at the top.
+  - The recorded output is no longer copied into the script.
+  - Each `show` command becomes `data = run_show(conn, "show …")`: parsed into a dict by Genie
+    (`use_genie=True`), else a list of rows by TextFSM, else plain text; printed as indented JSON.
+  - `conf t … end` becomes one `send_config_set([...])`; other commands use `send_command_timing`, with the
+    answers to device prompts ([confirm], y/n) right after.
+
+## hitech_automation_ai.1.69.1 — 2026-11-26
+
+- Faster "Opening your workspace…". Logs showed every new guest (and every user after a new starter set) waiting
+  while 632 starter files were written to the Cloud Storage bucket one at a time — minutes.
+  - Guests' folders now live on the instance's own disk (`/tmp/hitech-guests`), not the bucket.
+  - The starter set is read from the copy inside the image when it is the same VERSION as the bucket's,
+    and written with 16 parallel threads; a brand-new folder skips the per-file "already there?" checks.
+  - No merge base for guests (their folder is deleted when they leave).
+  - Logs now say how long the starter copy and the whole workspace start took.
+
+## hitech_automation_ai.1.69.0 — 2026-11-25
+
+- CLI → Netmiko Interactive: 🐍 Export → Python. Every command sent in the session (also prompt answers like
+  `[confirm]` / Enter) becomes a Netmiko script with the device's answer as the expected result; the script
+  replays the steps with `send_command_timing`, prints each answer and a diff against the expected one, and stops
+  cleanly when the session drops (reload). Device type, host, port, username from the inventory; the password
+  comes from `$DEVICE_PASSWORD` and is never written into the file. Copy or ⤓ .py.
+
+## hitech_automation_ai.1.68.0 — 2026-11-25
+
+- RESTCONF ⎇ Git: collections in GitHub, as the Postman v2.1 files Postman and Bruno import
+  (`collections/<folder>.postman_collection.json`, `environments/<name>.postman_environment.json`, README).
+  - **Pull standard:** everyone can pull github.com/sushil-bhattacharjee/software-automation-collections (no token).
+    New requests are added, requests you have not changed are updated (or removed when gone upstream), your
+    changes are kept. Environments are added only when you have none of that name. Everything stays editable.
+  - **My repo:** your own GitHub repo + branch + fine-grained token (only that repo, Contents read/write).
+    Push = one commit with your RESTCONF tree (one file per top folder; passwords/tokens as variables;
+    environment secrets blank). Pull brings it back the same way. The token stays in your account
+    (git_remote.json, mode 600), is never shown again and never logged.
+
+## hitech_automation_ai.1.67.0 — 2026-11-25
+
+- Header shows the version after "Software-Automation-AI".
+- Sidebar: the Config Mgmt · Security · Assistant menu is now a drop-down next to ≡ (the button shows the page
+  you are on), so the collections tree gets the whole sidebar height.
+- CML environment works like the IOS-XE one: starter environment `cml-env` (cml/host = the lab CML IP, username
+  admin, password from the lab). The public gateway fills it per user and allows the CML on 443.
+- Starter CML Token requests use `{{host}}`, `{{username}}`, `{{password}}` instead of fixed values.
+- RESTCONF: export to Postman / Bruno. ⤓ Export (whole tree), right-click a folder or request → Export, or
+  ⤓ Postman / Bruno (.json) under Export request. Postman Collection v2.1; Bruno imports it (Import collection →
+  Postman). Typed passwords, tokens and Authorization values become `{{password}}` / `{{token}}`; URLs are not
+  re-encoded (`interface=Gi1` stays). Python requests are skipped.
+- CML token refreshes itself, like the APIC one: an Environment with `cml`, `username`, `password` gets a fresh
+  `token` (or `CML_TOKEN`) before a request, curl or Python that uses it, when it is missing or expires within a
+  minute; it is saved into the Environment (new endpoint `/api/cml-token`). Use `Bearer {{token}}` in requests.
+- Deploy workflow also publishes the starter set when its VERSION changes (no .98 step).
+
+## hitech_automation_ai.1.66.5 — 2026-11-25
+
+- Public site: the version badge at the bottom of the left menu was hidden behind the Lab devices / Account
+  buttons; the menu now leaves room for them, so the version shows above.
+- "Python http.client" export: a JSON body is now a readable Python dict too (`payload = {...}`), sent with
+  `body = json.dumps(payload)`, like the requests export (1.66.4).
+
+## hitech_automation_ai.1.66.4 — 2026-11-25
+
+- RESTCONF request → "Python (requests)" export: a JSON body is now a readable Python dict (`payload = {...}`, with
+  `None` / `True` / `False`) sent with `json=payload`, and the call is `requests.patch(...)` / `.get` / `.put` / `.post` /
+  `.delete` instead of `requests.request("PATCH", ...)`. Non-JSON bodies (XML) stay a string sent with `data=`.
+
+## hitech_automation_ai.1.66.3 — 2026-11-19
+
+- Gateway: sign-out after 14 hours without activity, the same on every hiTech007 site. Pages with sign-in load
+  `idle-signout.js` from the portal (automation.hitech007.ai); clicks and keys report "in use" to the portal's
+  `/api/seen`, which ends a session idle for more than 14 hours.
+
+## hitech_automation_ai.1.66.2 — 2026-11-12
+
+### Changed
+- Practice terminal: 1 hour per opening, never extended, at most 3 a day per student (slim runner's slim-admin);
+  the 4th opening of the day shows "You have used your 3 practice-terminal hours for today".
+
+## hitech_automation_ai.1.66.1 — 2026-11-11
+
+### Fixed
+- nx9K73 boot fix (gateway, once per router lab) also checks and bounces the student links **Eth1/5-6**
+  (image cml210-golden-v8): NX-OSv boots them "Link not connected" like Eth1/2-3.
+
+## hitech_automation_ai.1.66.0 — 2026-11-11
+
+### Added
+- **Full cml-mcp in the AI agent** (each user reaches only their own per-lab CML, rebuilt from the image for
+  every lab):
+  - **cml_send_cli_command**: real CLI on a node's console (pyATS through CML's console server). show/ping
+    run directly; config_command=true needs approval. The way to configure NX-OS interfaces: its NETCONF
+    device-model edits never reach the CLI running-config.
+  - with approval: wipe/delete nodes and labs, **configure_cml_node** (startup config of a wiped node),
+    add nodes, create/modify/clone labs, annotations; more read tools (topology download, node definitions,
+    statistics, licensing, capture data).
+  - still never offered: CML users, groups and lab permissions.
+- Image: `cml-mcp[pyats]` (bigger image, longer build). Gateway env `PYATS_USERNAME` (default expert) and
+  `PYATS_PASSWORD` (secret cml-student-password) for the console login.
+
+### Needs (GCP)
+- Firewall `software-to-cml-devices`: also tcp:22 (CML console server) from 192.168.110.0/26.
+- Cloud Run: `--update-secrets=PYATS_PASSWORD=cml-student-password:latest`.
+
+## hitech_automation_ai.1.65.0 — 2026-11-11
+
+### Added
+- RESTCONF → https-restconf: **⤵ Import curl** (like Bruno / Postman). Paste a curl command and it becomes a new
+  request tab: `-X` method, the URL, each `-H` header, `-u user:password` as Basic auth, `-d` / `--data*` /
+  `--json` as the body (pretty-printed when JSON), `-k`. Lines may end in `\`; a pipe (`| jq`) and what follows are
+  left out; `$VAR` / `${VAR}` become Environment variables. Parsed in the browser: nothing is sent until Send.
+
+### Changed
+- The curl-restconf box no longer shows the device password in its example text (`$DEVICE_PASSWORD` instead).
+
+## hitech_automation_ai.1.64.3 — 2026-11-11
+
+### Fixed
+- After you approve a change and the AI proposes the next one, its approval window now stays open. Before,
+  the page reopened it and closed it in the same step, so the next proposal had no Approve button and a typed
+  "approved" started a new run instead.
+- "no shutdown" over NETCONF: the AI is told to use nc:operation="remove" on IOS-XE <shutdown>; "delete"
+  failed with data-missing when the interface was not shut.
+
+## hitech_automation_ai.1.64.2 — 2026-11-11
+
+### Added
+- **propose_save_config** (NETCONF, approval card): running-config -> startup-config, like `write memory` /
+  `copy running-config startup-config`. IOS-XE: the cisco-ia save-config RPC; NX-OS: copy-config running ->
+  startup. NETCONF/RESTCONF edits only change the running config; this keeps them over a reload.
+
+### Fixed
+- The AI no longer reaches for **start/stop node** when asked to configure a device. The CML hint named a
+  console CLI tool (cml_send_cli_command) that this server does not offer (no pyATS); it is now named only
+  when cml-mcp really offers it, and the system prompt says: configuration goes through NETCONF/RESTCONF,
+  never start/stop/wipe a node or lab to change or save config, say so when no tool fits.
+- The system prompt says a typed "yes"/"approved" is a new message; approval is the button on the card.
+- The sidebar version badge shows the running version (was fixed at v1.56.2).
+
+## hitech_automation_ai.1.64.1 — 2026-11-11
+
+### Fixed
+- Approving a change no longer ends in "tool_use ids were found without tool_result blocks". When the AI
+  proposed two changes in one step (e.g. Gi4 on cat8Kv71 and on cat8Kv72), the run paused at the first and,
+  on resume, never answered the second, so the AI API refused the next request. The calls after a paused one
+  are now answered as "not run, make it again if still needed", and the AI proposes them again one by one.
+
+## hitech_automation_ai.1.64.0 — 2026-11-11
+
+### Added
+- The AI agent can add cables in the user's own CML: **cml_connect_two_nodes** (link two interfaces) and
+  **cml_add_interface_to_node** (add an interface to a node). Both change the lab, so each call waits for the
+  user's approval. Each lab has its own CML, deleted when the lab ends, so nothing outlives the lab.
+
+## hitech_automation_ai.1.63.2 — 2026-11-07
+
+### Changed
+- The company name **hiTech007** without a background, in its exact colours (readable on the dark header).
+- The application is named **Software-Automation-AI**, shown apart from the company name:
+  "hiTech007 | Software-Automation-AI" in the header and on the sign-in, access, opening and busy pages;
+  browser tab titles "Software-Automation-AI …".
+
+## hitech_automation_ai.1.63.1 — 2026-11-07
+
+### Changed
+- The company name **hiTech007** in its colours (hi #0969da · Tech #1a7f37 · 007 #cf222e, Poppins 700, white
+  badge) in the app header ("hiTech007 Automation AI"), on My account and on the sign-in, access, opening and
+  busy pages; links to hitech007.ai.
+- Header fits down to 800 px wide: the site keys and the search box get smaller, and the keys scroll sideways
+  below 1000 px.
+
+## hitech_automation_ai.1.63.0 — 2026-11-07
+
+### Added
+- **Search** in the header (press `/` or Ctrl+K): finds every menu entry and every heading and help section
+  inside each tool (NETCONF … Certificates, Docs). A result switches to that tool, opens a closed help section
+  and scrolls to it. Built from the page itself, so it never goes out of date; tools a visitor cannot open are
+  not listed.
+
 # CHANGELOG
+
+## hitech_automation_ai.1.62.4 — 2026-11-04
+
+### Changed
+- Header keys: **CCIE-Study** (was Theory), Lab, **CCNP-Study** (new, ccnp-automation.hitech007.ai, teal),
+  CCIE Docs.
 
 ## hitech_automation_ai.1.62.3 — 2026-11-02
 

@@ -101,7 +101,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.62.3"
+APP_VERSION = "hitech_automation_ai.1.73.0"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -218,6 +218,7 @@ AGENT_SYSTEM_PROMPT = (
     "    - get_state              — NETCONF get (operational state); same filters\n"
     "    - validate_config_xml    — Validate a NETCONF payload before propose\n"
     "    - propose_edit_config    — Propose NETCONF change (REQUIRES approval)\n"
+    "    - propose_save_config    — Save running-config to startup (= write memory; REQUIRES approval)\n"
     "    - apply_edit_config      — Commit a previously approved NETCONF proposal\n"
     "  RESTCONF (v1.7.0):\n"
     "    - restconf_get                — HTTP GET; JSON; prefer for simple reads\n"
@@ -232,7 +233,21 @@ AGENT_SYSTEM_PROMPT = (
     "When you have enough information, stop calling tools and give a final answer. "
     "Don't call more than 3-4 tools per question — keep things focused. "
     "If a tool returns an error, READ THE ERROR before retrying. Don't repeat "
-    "the same broken call twice."
+    "the same broken call twice.\n"
+    "\n"
+    "CHANGING DEVICES (1.64.2):\n"
+    "  - Configuration goes through propose_edit_config (NETCONF) or the propose_restconf_* tools, "
+    "one change per proposal. These change the RUNNING config only; when the user wants it kept, "
+    "finish with propose_save_config for each device changed.\n"
+    "  - NEVER start, stop, wipe or restart a node, link or lab as a way to change or save "
+    "configuration. Those tools only power things on and off.\n"
+    "  - If no tool you have can do what is asked, say so plainly and suggest what the user can do; "
+    "do not call a different tool in its place.\n"
+    "  - The user approves a proposal with the Approve button on its card. A typed 'yes' or "
+    "'approved' is a new message, not an approval.\n"
+    "  - IOS-XE native 'no shutdown': <shutdown xmlns:nc=\"urn:ietf:params:xml:ns:netconf:base:1.0\" "
+    "nc:operation=\"remove\"/>. Never nc:operation=\"delete\" on shutdown: it fails with data-missing "
+    "when the interface is not shut. Use remove (not delete) for any leaf that may be absent."
 )
 
 
@@ -1744,6 +1759,32 @@ class RestconfExecuteRequest(BaseModel):
     restconf_defaults: bool = False       # v1.28.0 issue-1: if True, add Accept/Content-Type yang-data defaults; default OFF (emit only headers the user set)
 
 
+def _py_literal(obj, level: int = 0) -> str:
+    """1.66.4: a JSON value as a readable Python literal, 4-space indented like json.dumps(indent=4), but with
+    None / True / False, so the generated script shows the payload as a dict and sends it with json=payload."""
+    import json as _json
+    pad, inner = "    " * level, "    " * (level + 1)
+    if isinstance(obj, dict):
+        if not obj:
+            return "{}"
+        items = [f"{inner}{_json.dumps(k)}: {_py_literal(v, level + 1)}" for k, v in obj.items()]
+        return "{\n" + ",\n".join(items) + ",\n" + pad + "}"
+    if isinstance(obj, list):
+        if not obj:
+            return "[]"
+        if all(x is None or isinstance(x, (bool, int, float, str)) for x in obj) and len(obj) <= 4:
+            return "[" + ", ".join(_py_literal(x) for x in obj) + "]"      # short scalar lists on one line: [None]
+        items = [f"{inner}{_py_literal(v, level + 1)}" for v in obj]
+        return "[\n" + ",\n".join(items) + ",\n" + pad + "]"
+    if obj is None:
+        return "None"
+    if obj is True:
+        return "True"
+    if obj is False:
+        return "False"
+    return _json.dumps(obj, ensure_ascii=False)
+
+
 def _build_export_snippets(method: str, url: str, headers: dict,
                            params: dict, body, verify: bool) -> dict:
     """build-1: generate copy-paste-runnable request snippets from the fully-resolved
@@ -1779,12 +1820,26 @@ def _build_export_snippets(method: str, url: str, headers: dict,
     rq.append("")
     rq.append(f"url = {_json.dumps(full_url)}")
     rq.append(f"headers = {_json.dumps(headers, indent=4)}")
+    # 1.66.4: a JSON body becomes a readable Python dict (payload) sent with json=payload, and the call is
+    # requests.<method>(...) instead of requests.request("<METHOD>", ...). Anything else (XML) stays a string, data=.
     data_arg = ""
     if body:
-        rq.append(f"data = {_json.dumps(str(body))}")
-        data_arg = ", data=data"
+        try:
+            parsed = _json.loads(str(body))
+        except Exception:
+            parsed = None
+        if isinstance(parsed, (dict, list)):
+            rq.append(f"payload = {_py_literal(parsed)}")
+            data_arg = ", json=payload"
+        else:
+            rq.append(f"data = {_json.dumps(str(body))}")
+            data_arg = ", data=data"
     rq.append("")
-    rq.append(f"resp = requests.request({_json.dumps(method)}, url, headers=headers{data_arg}, verify={verify})")
+    fn = method.lower() if method in ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD") else None
+    if fn:
+        rq.append(f"resp = requests.{fn}(url, headers=headers{data_arg}, verify={verify})")
+    else:
+        rq.append(f"resp = requests.request({_json.dumps(method)}, url, headers=headers{data_arg}, verify={verify})")
     # status line + response headers + body, like curl -i
     rq.append("print(resp.status_code, resp.reason)")
     rq.append("for name, value in resp.headers.items():")
@@ -1794,7 +1849,12 @@ def _build_export_snippets(method: str, url: str, headers: dict,
     requests_code = "\n".join(rq)
 
     # ---- python http.client (stdlib only) ----
-    hc = ["import http.client", "import ssl", "from urllib.parse import urlparse", ""]
+    try:                                   # 1.66.5: a JSON body is a readable dict here too, sent as json.dumps(payload)
+        hc_parsed = _json.loads(str(body)) if body else None
+    except Exception:
+        hc_parsed = None
+    hc_json = isinstance(hc_parsed, (dict, list))
+    hc = ["import http.client"] + (["import json"] if hc_json else []) + ["import ssl", "from urllib.parse import urlparse", ""]
     hc.append(f"url = {_json.dumps(full_url)}")
     hc.append("u = urlparse(url)")
     hc.append("port = u.port or (443 if u.scheme == 'https' else 80)")
@@ -1805,7 +1865,11 @@ def _build_export_snippets(method: str, url: str, headers: dict,
         hc.append("conn = http.client.HTTPSConnection(u.hostname, port)")
     hc.append(f"headers = {_json.dumps(headers, indent=4)}")
     if body:
-        hc.append(f"body = {_json.dumps(str(body))}")
+        if hc_json:
+            hc.append(f"payload = {_py_literal(hc_parsed)}")
+            hc.append("body = json.dumps(payload)")
+        else:
+            hc.append(f"body = {_json.dumps(str(body))}")
     hc.append("path = u.path + (('?' + u.query) if u.query else '')")
     body_arg = "body=body, " if body else ""
     hc.append(f"conn.request({_json.dumps(method)}, path, {body_arg}headers=headers)")
@@ -2021,6 +2085,103 @@ async def api_apic_token(req: ApicTokenReq):
         except Exception:
             text = f"HTTP {r.status_code}"
         return {"ok": False, "error": f"APIC login refused: {text}"}
+
+
+class ApixSpecReq(BaseModel):
+    kind: str                      # cml | netbox
+    env: str                       # the Environment that holds the address and the login
+
+
+class ApixCallReq(BaseModel):
+    kind: str
+    env: str
+    method: str = "GET"
+    url: str                       # full URL Swagger-UI built (must be on the Environment's host)
+    headers: dict = Field(default_factory=dict)
+    body: str | None = None
+
+
+def _apix_error(e) -> JSONResponse:
+    return JSONResponse({"ok": False, "error": str(e)}, status_code=getattr(e, "status", 400))
+
+
+@app.post("/api/apix/spec")
+async def api_apix_spec(req: ApixSpecReq):
+    """1.72.0: the live OpenAPI spec of the CML / NetBox in the Environment (API Explorer)."""
+    from tools import api_explorer as _ax
+    try:
+        s = _ax.settings(req.kind, req.env)
+        if _pg.PUBLIC_MODE:
+            _pg.check_url(s["base"] + "/")
+        _audit.log_event("apix_spec", kind=req.kind, host=s["base"].split("//", 1)[-1])
+        return {"ok": True, "base": s["base"], "spec": await _ax.spec(req.kind, s)}
+    except _pg.BlockedAddress as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=403)
+    except _ax.ExplorerError as e:
+        return _apix_error(e)
+
+
+@app.post("/api/apix/call")
+async def api_apix_call(req: ApixCallReq):
+    """1.72.0: one "Try it out" of the API Explorer, sent with the Environment's login added.
+    The answer is the host's own answer (status, type, body), so Swagger-UI shows it as is."""
+    from fastapi.responses import Response as _Resp
+    from tools import api_explorer as _ax
+    try:
+        s = _ax.settings(req.kind, req.env)
+        if _pg.PUBLIC_MODE:
+            _pg.check_url(req.url)
+        _ax.check_call(req.kind, s, req.method, req.url)
+        _audit.log_event("apix_call", kind=req.kind, method=req.method.upper(),
+                         path=req.url[len(s["base"]):][:200])
+        r = await _ax.call(req.kind, s, req.method, req.url, req.headers,
+                           req.body.encode() if req.body is not None else None)
+    except _pg.BlockedAddress as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=403)
+    except _ax.ExplorerError as e:
+        return _apix_error(e)
+    except httpx.RequestError as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e} (is the lab running?)"}, status_code=502)
+    return _Resp(content=r.content, status_code=r.status_code,
+                 media_type=r.headers.get("content-type", "application/octet-stream"))
+
+
+@app.post("/api/cml-token")
+async def api_cml_token(req: ApicTokenReq):
+    """1.67.0: log in to the CML of an Environment (cml or CML_HOST, username/CML_USERNAME, password/CML_PASSWORD)
+    and return a fresh token, like /api/apic-token. The page calls it before a request, curl or Python that uses
+    {{token}} / {{CML_TOKEN}} when the stored token is missing or about to expire, and saves it into the
+    Environment. Values are never logged; on the public site the address goes through the network guard."""
+    import httpx
+    v = req.vars or {}
+    base = _unquote(v.get("cml") or v.get("CML_HOST") or v.get("CML_URL") or "").rstrip("/")
+    user = _unquote(v.get("username") or v.get("CML_USERNAME"))
+    pwd = _unquote(v.get("password") or v.get("CML_PASSWORD"))
+    if not (base and user and pwd):
+        return {"ok": False, "error": "the Environment needs cml (the CML address), username and password"}
+    if not base.startswith(("http://", "https://")):
+        base = "https://" + base
+    url = base + "/api/v0/authenticate"
+    if _pg.PUBLIC_MODE:
+        try:
+            _pg.check_url(url)
+        except _pg.BlockedAddress as e:
+            return {"ok": False, "error": str(e)}
+    _audit.log_event("cml_token", host=base.split("//", 1)[-1].split("/", 1)[0])
+    try:
+        async with httpx.AsyncClient(verify=False, timeout=15.0) as client:
+            r = await client.post(url, json={"username": user, "password": pwd})
+    except Exception as e:
+        return {"ok": False, "error": f"CML login failed: {type(e).__name__}: {str(e)[:200]}"}
+    try:
+        d = r.json()
+    except Exception:
+        d = None
+    if r.status_code == 200 and isinstance(d, str) and d:
+        return {"ok": True, "token": d}
+    text = d.get("description") if isinstance(d, dict) else ""
+    return {"ok": False, "error": f"CML login refused: HTTP {r.status_code} {text or ''}".strip()
+            + (" — check username / password in the Environment" if r.status_code in (401, 403) else "")}
 
 
 @app.post("/api/curl-execute")
@@ -2759,6 +2920,74 @@ def api_rc_tree_import(req: RcTreeImport):
         raise HTTPException(400, f"import failed: {e}")
     _rc_tree.save_tree(tree, scope)
     return {"ok": True, "tree": tree}
+
+
+# ----------------------------------------------------------- 1.68.0: Git (GitHub) for RESTCONF collections
+from tools import git_sync as _git
+
+
+class GitRemoteReq(BaseModel):
+    url: str
+    branch: str = "main"
+    token: Optional[str] = None
+
+
+class GitPullReq(BaseModel):
+    source: str = "standard"          # "standard" (hiTech007 repo, no token) or "mine"
+
+
+class GitPushReq(BaseModel):
+    collections: dict
+    message: str = ""
+
+
+def _git_guard(repo_hosts=("https://api.github.com/", "https://codeload.github.com/")):
+    if _pg.PUBLIC_MODE:
+        for u in repo_hosts:
+            _pg.check_url(u)
+
+
+@app.get("/api/git-remote")
+def api_git_remote():
+    return {"ok": True, **_git.public_settings()}
+
+
+@app.post("/api/git-remote")
+def api_git_remote_save(req: GitRemoteReq):
+    try:
+        return {"ok": True, **_git.save_settings(req.url, req.branch, req.token)}
+    except _git.GitSyncError as e:
+        return {"ok": False, "error": str(e)}
+
+
+@app.post("/api/git-remote/delete")
+def api_git_remote_delete():
+    _git.delete_settings()
+    return {"ok": True, **_git.public_settings()}
+
+
+@app.post("/api/git-pull")
+async def api_git_pull(req: GitPullReq):
+    try:
+        _git_guard()
+        _audit.log_event("git_pull", source=req.source)
+        return {"ok": True, **(await _git.pull("standard" if req.source == "standard" else "mine"))}
+    except (_git.GitSyncError, _pg.BlockedAddress) as e:
+        return {"ok": False, "error": str(e)}
+    except Exception as e:
+        return {"ok": False, "error": f"pull failed: {type(e).__name__}: {str(e)[:200]}"}
+
+
+@app.post("/api/git-push")
+async def api_git_push(req: GitPushReq):
+    try:
+        _git_guard()
+        _audit.log_event("git_push", files=len(req.collections or {}))
+        return {"ok": True, **(await _git.push(req.collections, req.message))}
+    except (_git.GitSyncError, _pg.BlockedAddress) as e:
+        return {"ok": False, "error": str(e)}
+    except Exception as e:
+        return {"ok": False, "error": f"push failed: {type(e).__name__}: {str(e)[:200]}"}
 
 
 @app.post("/api/rc-tree/move")
@@ -3562,6 +3791,55 @@ def api_yang_rfc(keyword: str):
     from tools import yang_rfc
     ref = yang_rfc.rfc_for(keyword)
     return {"ok": True, "ref": ref}
+
+
+class RestconfProxyReq(BaseModel):
+    device_name: str
+    method: str = "GET"
+    url: str                       # the URL Swagger-UI built; only its path + query are used
+    headers: dict = Field(default_factory=dict)
+    body: str | None = None
+
+
+@app.post("/api/restconf-proxy")
+async def api_restconf_proxy(req: RestconfProxyReq):
+    """1.73.0: "Try it out" of the YANG-generated RESTCONF API, sent to the device from the inventory (its real
+    address and port, e.g. a lab device at the CML's forwarded port) with the inventory login. Returns the
+    device's own answer, so Swagger-UI shows it as is. A read-only device takes GET only."""
+    from urllib.parse import urlsplit
+    from fastapi.responses import Response as _Resp
+    d = next((x for x in _inventory.load_devices() if x.name == req.device_name), None)
+    if not d:
+        return JSONResponse({"ok": False, "error": f"unknown device {req.device_name!r} (refresh the device list)"}, status_code=404)
+    m = req.method.upper()
+    if m not in ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"):
+        return JSONResponse({"ok": False, "error": "method not allowed"}, status_code=400)
+    if d.read_only and m not in ("GET", "HEAD", "OPTIONS"):
+        return JSONResponse({"ok": False, "error": f"{d.name} is read-only here"}, status_code=403)
+    u = urlsplit(req.url)
+    path = (u.path or "/") + (("?" + u.query) if u.query else "")
+    if not path.startswith("/restconf"):
+        return JSONResponse({"ok": False, "error": "only /restconf/... paths"}, status_code=400)
+    url = f"https://{d.host}:{d.port_restconf}{path}"
+    try:
+        if _pg.PUBLIC_MODE:
+            _pg.check_url(url)
+    except _pg.BlockedAddress as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=403)
+    h = {k: v for k, v in (req.headers or {}).items() if k.lower() in ("accept", "content-type")}
+    h.setdefault("Accept", "application/yang-data+json")
+    if req.body is not None:
+        h.setdefault("Content-Type", "application/yang-data+json")
+    _audit.log_event("restconf_proxy", device=d.name, method=m, path=path[:200])
+    try:
+        async with httpx.AsyncClient(verify=bool(d.restconf_verify_tls), timeout=60.0) as c:
+            r = await c.request(m, url, headers=h, auth=(d.username, d.password),
+                                content=req.body.encode() if req.body is not None else None)
+    except httpx.RequestError as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__} to {d.name} ({d.host}:{d.port_restconf}) — "
+                                                   "is the device / lab running?"}, status_code=502)
+    return _Resp(content=r.content, status_code=r.status_code,
+                 media_type=r.headers.get("content-type", "application/octet-stream"))
 
 
 class YangOpenApiReq(BaseModel):
