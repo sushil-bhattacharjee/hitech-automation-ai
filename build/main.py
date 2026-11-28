@@ -101,7 +101,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.73.3"
+APP_VERSION = "hitech_automation_ai.1.74.0"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -3725,6 +3725,110 @@ def api_yang_apis_add(req: YangApisAddReq):
 class YangApisUpdateReq(BaseModel):
     id: int
     fields: dict
+
+
+# 1.74.0: YANG › RESTCONF-YANG — export the CHECKED endpoints as one curl script or one Python script.
+# Like RESTCONF-HTTPS's export: the device address and its login come from the inventory and are written in.
+class RcExportItem(BaseModel):
+    method: str = Field(default="GET", pattern="^(GET|POST|PUT|PATCH|DELETE)$")
+    uri: str
+    payload: Optional[str] = None
+
+
+class RcExportReq(BaseModel):
+    device_name: str
+    fmt: str = Field(default="python", pattern="^(curl|python)$")
+    media: str = "application/yang-data+json"
+    items: list[RcExportItem] = Field(min_length=1, max_length=100)
+
+
+@app.post("/api/yang/rc-export")
+def api_yang_rc_export(req: RcExportReq):
+    import json as _json
+    d = next((x for x in _inventory.load_devices() if x.name == req.device_name), None)
+    if not d:
+        raise HTTPException(400, f"unknown device {req.device_name!r}")
+    port = int(d.port_restconf or 443)
+    base = f"https://{d.host}" + ("" if port == 443 else f":{port}")
+    media = (req.media or "application/yang-data+json").strip()
+    items = []
+    for it in req.items:
+        uri = it.uri.strip()
+        if "{" in uri:
+            raise HTTPException(400, f"replace the {{key}} placeholders first: {uri}")
+        if uri.startswith("http"):
+            from urllib.parse import urlsplit
+            u = urlsplit(uri); uri = u.path + (("?" + u.query) if u.query else "")
+        if not uri.startswith("/"):
+            uri = "/" + uri
+        body = (it.payload or "").strip() or None
+        if it.method == "GET":
+            body = None                                   # a GET never sends a body
+        items.append((it.method, uri, body))
+
+    if req.fmt == "curl":
+        out = [f"# {len(items)} RESTCONF request(s) to {req.device_name} ({base})", ""]
+        for n, (m, uri, body) in enumerate(items, 1):
+            q = lambda t: "'" + str(t).replace("'", "'\\''") + "'"     # shell single quotes
+            out.append(f"# {n}. {m} {uri}")
+            lines = [f"curl -sk -i -X {m} {q(base + uri)}",
+                     f"  -u {q(f'{d.username}:{d.password}')}",
+                     f"  -H 'Accept: {media}'"]
+            if body:
+                lines.append(f"  -H 'Content-Type: {media}'")
+                lines.append("  -d " + q(body))
+            out.append(" \\\n".join(lines))
+            out.append("")
+        code, fn = "\n".join(out), f"{req.device_name}_restconf.sh"
+    else:
+        py = ['"""RESTCONF requests to ' + req.device_name + ' (exported from Software-AI, YANG > RESTCONF-YANG)."""',
+              "import requests",
+              "import urllib3",
+              "",
+              "urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)   # lab device: self-signed certificate",
+              "",
+              f"BASE = {_json.dumps(base)}",
+              f"AUTH = ({_json.dumps(d.username)}, {_json.dumps(d.password)})   # username, password",
+              "HEADERS = {",
+              f"    \"Accept\": {_json.dumps(media)},",
+              f"    \"Content-Type\": {_json.dumps(media)},",
+              "}",
+              "",
+              "",
+              "def send(method, path, payload=None):",
+              "    \"\"\"Send one request and print the status and the answer.\"\"\"",
+              "    url = BASE + path",
+              "    if isinstance(payload, (dict, list)):",
+              "        resp = requests.request(method, url, auth=AUTH, headers=HEADERS, json=payload, verify=False)",
+              "    else:",
+              "        resp = requests.request(method, url, auth=AUTH, headers=HEADERS, data=payload, verify=False)",
+              "    print(method, path, \"->\", resp.status_code, resp.reason)",
+              "    if resp.text:",
+              "        print(resp.text)",
+              "    print()",
+              "    return resp",
+              ""]
+        for n, (m, uri, body) in enumerate(items, 1):
+            py.append("")
+            py.append(f"# {n}. {m} {uri}")
+            if body:
+                try:
+                    parsed = _json.loads(body)
+                except Exception:
+                    parsed = None
+                if isinstance(parsed, (dict, list)):
+                    py.append(f"payload_{n} = {_py_literal(parsed)}")
+                else:
+                    py.append(f"payload_{n} = {_json.dumps(body)}")
+                py.append(f"send({_json.dumps(m)}, {_json.dumps(uri)}, payload_{n})")
+            else:
+                py.append(f"send({_json.dumps(m)}, {_json.dumps(uri)})")
+        code, fn = "\n".join(py) + "\n", f"{req.device_name}_restconf.py"
+    try:
+        _audit.log_event("export_restconf_yang", device=req.device_name, fmt=req.fmt, count=len(items))
+    except Exception:
+        pass
+    return {"ok": True, "code": code, "filename": fn}
 
 
 @app.post("/api/yang/apis/update")

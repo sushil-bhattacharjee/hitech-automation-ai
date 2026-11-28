@@ -2447,6 +2447,8 @@ out-octets = state/counters/out-octets</textarea>
           </div>
           <button id="yang-rc-refresh" class="small">↻ Refresh list</button>
           <button id="yang-rc-delsel" class="small" style="background:#dc2626; color:#fff; border-color:#dc2626;">Delete checked</button>
+          <button id="yang-rc-exp-curl" class="small" title="The checked endpoints as one curl script (device address and login from the inventory)">⤓ Export checked → curl</button>
+          <button id="yang-rc-exp-py" class="small" title="The checked endpoints as one Python (requests) script (device address and login from the inventory)" style="background:#3776ab; color:#fff; border-color:#3776ab;">🐍 Export checked → Python</button>
           <div style="display:flex; gap:0; border:1px solid #cbd5e1; border-radius:6px; overflow:hidden;">
             <button id="yang-rc-mode-https" class="small rc-mode active" data-mode="https" style="border:0; border-radius:0;">HTTPS</button>
             <button id="yang-rc-mode-curl" class="small rc-mode" data-mode="curl" style="border:0; border-radius:0;">curl</button>
@@ -2464,6 +2466,15 @@ out-octets = state/counters/out-octets</textarea>
                    style="width:100%; font-family:ui-monospace,monospace; font-size:12px; padding:6px; box-sizing:border-box;">
           </div>
           <span style="font-size:12px; color:#94a3b8;">{key} placeholders must be replaced first.</span>
+        </div>
+        <div id="yang-rc-export" style="display:none; margin:6px 0 8px; border:1px solid #cbd5e1; border-radius:6px; padding:8px;">
+          <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
+            <strong id="yang-rc-export-title" style="font-size:13px;"></strong>
+            <button id="yang-rc-export-copy" class="small" style="margin-left:auto;">📋 Copy</button>
+            <button id="yang-rc-export-dl" class="small">⤓ Download</button>
+            <button id="yang-rc-export-close" class="small" title="Close">✕</button>
+          </div>
+          <pre id="yang-rc-export-code" class="resizable" style="margin:0; height:320px; min-height:100px; overflow:auto; background:#0f172a; color:#e2e8f0; font-size:11px; padding:8px; border-radius:4px; white-space:pre;"></pre>
         </div>
         <div style="display:flex; gap:8px; align-items:center; margin:6px 0 8px;">
           <input id="yang-rc-search" type="search" placeholder="🔍 search your endpoints, e.g. ospf process  ·  GET interface loopback" style="flex:1; max-width:520px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
@@ -11013,7 +11024,7 @@ function initV18Yang() {
     cnt.textContent = items.length ? (words.length ? shown + ' of ' + items.length : items.length + ' endpoints') : '';
   }
   // 1.73.3: copy text to the clipboard, show ✓ on the button for a moment
-  function copyText(text, btn) {
+  function yangCopyText(text, btn) {
     const done = () => { const t = btn.textContent; btn.textContent = '✓ copied'; setTimeout(() => btn.textContent = t, 900); };
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(text).then(done, () => setStatus('Copy failed', true));
@@ -11032,7 +11043,7 @@ function initV18Yang() {
     if (!apis.length) { box.innerHTML = '<div style="color:#94a3b8; font-size:13px;">Nothing collected yet — select a node in Explore-YANG and use “API operations”.</div>'; return; }
     const mColor = {GET:'#15803d', POST:'#b45309', PUT:'#1d4ed8', PATCH:'#7c3aed', DELETE:'#b91c1c'};
     box.innerHTML = apis.map(a => `
-      <div class="yang-api-item" data-id="${a.id}" style="border:1px solid #e2e8f0; border-radius:6px; padding:8px; margin-bottom:8px;">
+      <div class="yang-api-item" data-id="${a.id}" data-method="${escapeHtml(a.method || 'GET')}" style="border:1px solid #e2e8f0; border-radius:6px; padding:8px; margin-bottom:8px;">
         <div style="display:flex; gap:8px; align-items:center;">
           <input type="checkbox" class="yang-api-chk" data-id="${a.id}">
           ${which === 'rc'
@@ -11101,7 +11112,7 @@ function initV18Yang() {
       e.preventDefault(); e.stopPropagation();          // inside <summary>: don't fold/unfold
       const item = b.closest('.yang-api-item');
       const el = item.querySelector(b.dataset.what === 'uri' ? '.yang-api-uri' : '.yang-api-payload');
-      copyText(el ? el.value : '', b);
+      yangCopyText(el ? el.value : '', b);
     }));
 
     // v1.40.0: load a saved NETCONF payload into the RPC editor
@@ -11169,6 +11180,44 @@ function initV18Yang() {
   }
 
   document.getElementById('yang-rc-refresh').addEventListener('click', () => renderApiList('rc'));
+
+  // 1.74.0: export the CHECKED endpoints (in list order, with your edits) as one curl or Python script
+  let rcExportFile = 'restconf.txt';
+  async function rcExport(fmt) {
+    const devName = document.getElementById('yang-rc-dev').value;
+    if (!devName) { setStatus('Pick a device first (its address and login go into the script)', true); return; }
+    const items = [...document.querySelectorAll('#yang-rc-list .yang-api-item')]
+      .filter(it => (it.querySelector('.yang-api-chk') || {}).checked)
+      .map(it => ({
+        method: it.dataset.method || 'GET',
+        uri: (it.querySelector('.yang-api-uri') || {}).value || '',
+        payload: ((it.querySelector('.yang-api-payload') || {}).value || '') || null,
+      }));
+    if (!items.length) { setStatus('Check the endpoint(s) to export first', true); return; }
+    const bad = items.find(i => i.uri.includes('{'));
+    if (bad) { setStatus('Replace the {key} placeholders first: ' + bad.uri, true); return; }
+    try {
+      const d = await api('/api/yang/rc-export', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({device_name: devName, fmt, media: rcMedia(), items})});
+      rcExportFile = d.filename || ('restconf.' + (fmt === 'curl' ? 'sh' : 'py'));
+      document.getElementById('yang-rc-export-title').textContent =
+        (fmt === 'curl' ? 'curl' : 'Python') + ' — ' + items.length + ' endpoint(s), ' + devName;
+      document.getElementById('yang-rc-export-code').textContent = d.code || '';
+      const box = document.getElementById('yang-rc-export');
+      box.style.display = 'block'; box.scrollIntoView({block: 'nearest'});
+    } catch (e) { setStatus(e.message, true); }
+  }
+  document.getElementById('yang-rc-exp-curl').addEventListener('click', () => rcExport('curl'));
+  document.getElementById('yang-rc-exp-py').addEventListener('click', () => rcExport('python'));
+  document.getElementById('yang-rc-export-copy').addEventListener('click', (e) =>
+    yangCopyText(document.getElementById('yang-rc-export-code').textContent, e.currentTarget));
+  document.getElementById('yang-rc-export-dl').addEventListener('click', () => {
+    const blob = new Blob([document.getElementById('yang-rc-export-code').textContent], {type: 'text/plain'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = rcExportFile;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  document.getElementById('yang-rc-export-close').addEventListener('click', () =>
+    document.getElementById('yang-rc-export').style.display = 'none');
 
   // v1.37.0: RESTCONF-YANG run-mode toggle (HTTPS vs curl)
   let rcRunMode = 'https';

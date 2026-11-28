@@ -1,3 +1,10 @@
+## hitech_automation_ai.1.74.0 — 2026-11-29
+
+- YANG › RESTCONF-YANG: **⤓ Export checked → curl** and **🐍 Export checked → Python**. Tick the endpoints you want;
+  you get one script with all of them, in list order, with your edits to the URI and payload. Like RESTCONF-HTTPS's
+  export, the device address and its username/password come from the inventory (the selected device). The Python
+  script uses `requests` with a small `send()` helper, JSON payloads as Python dicts. 📋 Copy and ⤓ Download.
+
 ## hitech_automation_ai.1.73.3 — 2026-11-29
 
 - YANG › RESTCONF-YANG and NETCONF-YANG: **📋 copy** buttons on every collected endpoint — **📋 URI** next to the
