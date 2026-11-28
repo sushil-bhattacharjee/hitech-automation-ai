@@ -2465,6 +2465,10 @@ out-octets = state/counters/out-octets</textarea>
           </div>
           <span style="font-size:12px; color:#94a3b8;">{key} placeholders must be replaced first.</span>
         </div>
+        <div style="display:flex; gap:8px; align-items:center; margin:6px 0 8px;">
+          <input id="yang-rc-search" type="search" placeholder="🔍 search your endpoints, e.g. ospf process  ·  GET interface loopback" style="flex:1; max-width:520px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
+          <span id="yang-rc-search-count" style="font-size:12px; color:#64748b;"></span>
+        </div>
         <div id="yang-rc-list"></div>
       </div>
 
@@ -2614,7 +2618,11 @@ out-octets = state/counters/out-octets</textarea>
             <button id="yang-nc2-delsel" class="small" style="background:#dc2626; color:#fff; border-color:#dc2626;">Delete checked</button>
             <span style="font-size:12px; color:#94a3b8;">Click ▶ Run on an entry, or ⬆ Load it into the RPC editor above.</span>
           </div>
-          <div id="yang-nc2-list" style="margin-top:8px;"></div>
+          <div style="display:flex; gap:8px; align-items:center; margin:6px 0 8px;">
+          <input id="yang-nc2-search" type="search" placeholder="🔍 search your endpoints, e.g. ospf process  ·  edit-config vlan" style="flex:1; max-width:520px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
+          <span id="yang-nc2-search-count" style="font-size:12px; color:#64748b;"></span>
+        </div>
+        <div id="yang-nc2-list" style="margin-top:8px;"></div>
         </div>
       </div>
     </section>
@@ -10985,6 +10993,25 @@ function initV18Yang() {
     if (keep && apiDevices.some(x => x.name === keep)) sel.value = keep;
   }
 
+  // 1.73.1: search the collected endpoints (method, URI, note, operation, payload): every word must match
+  function apiListFilter(which) {
+    const w = which === 'rc' ? 'rc' : 'nc2';
+    const box = document.getElementById(w === 'rc' ? 'yang-rc-list' : 'yang-nc2-list');
+    const q = document.getElementById('yang-' + w + '-search');
+    const cnt = document.getElementById('yang-' + w + '-search-count');
+    if (!box || !q) return;
+    if (!q.dataset.wired) { q.dataset.wired = '1'; q.addEventListener('input', () => apiListFilter(which)); }
+    const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const items = [...box.querySelectorAll('.yang-api-item')];
+    let shown = 0;
+    items.forEach(it => {
+      const hay = (it.textContent + ' ' + [...it.querySelectorAll('input.yang-api-uri, textarea.yang-api-payload')].map(x => x.value).join(' ')).toLowerCase();
+      const ok = words.every(x => hay.includes(x));
+      it.style.display = ok ? '' : 'none';
+      if (ok) shown++;
+    });
+    cnt.textContent = items.length ? (words.length ? shown + ' of ' + items.length : items.length + ' endpoints') : '';
+  }
   async function renderApiList(which) {
     const box = document.getElementById(which === 'rc' ? 'yang-rc-list' : 'yang-nc2-list');
     box.innerHTML = '<span style="color:#94a3b8; font-size:12px;">loading…</span>';
@@ -11012,6 +11039,7 @@ function initV18Yang() {
         <pre class="yang-api-result resizable" style="display:none; margin-top:6px; height:280px; min-height:100px; overflow:auto; background:#0f172a; color:#e2e8f0; font-size:11px; padding:8px; border-radius:4px;"></pre>
       </div>`).join('');
 
+    apiListFilter(which);
     box.querySelectorAll('.yang-api-save').forEach(b => b.addEventListener('click', async () => {
       const item = b.closest('.yang-api-item');
       const fields = {};

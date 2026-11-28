@@ -1,3 +1,9 @@
+## hitech_automation_ai.1.73.1 — 2026-11-28
+
+- YANG › RESTCONF-YANG and NETCONF-YANG: **🔍 search your endpoints** box above the list of collected
+  operations. Every word must appear in the method, URI, note, operation or payload (e.g. `ospf process`,
+  `patch loopback`, `edit-config vlan`); shows "N of M". (The box at the top of the page is the site's docs search.)
+
 ## hitech_automation_ai.1.73.0 — 2026-11-28
 
 - YANG › RESTCONF › Generate API (Swagger):
