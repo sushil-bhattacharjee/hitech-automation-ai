@@ -1,3 +1,8 @@
+## hitech_automation_ai.1.73.3 — 2026-11-29
+
+- YANG › RESTCONF-YANG and NETCONF-YANG: **📋 copy** buttons on every collected endpoint — **📋 URI** next to the
+  URI, **📋 copy** on the payload. They copy what is in the box now, your edits included.
+
 ## hitech_automation_ai.1.73.2 — 2026-11-28
 
 - YANG › Explore-YANG › Load module → tree with **Depth limit = unlimited** gave **HTTP 500** for big modules

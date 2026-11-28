@@ -11012,6 +11012,17 @@ function initV18Yang() {
     });
     cnt.textContent = items.length ? (words.length ? shown + ' of ' + items.length : items.length + ' endpoints') : '';
   }
+  // 1.73.3: copy text to the clipboard, show ✓ on the button for a moment
+  function copyText(text, btn) {
+    const done = () => { const t = btn.textContent; btn.textContent = '✓ copied'; setTimeout(() => btn.textContent = t, 900); };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, () => setStatus('Copy failed', true));
+    } else {                                           // plain http (e.g. a home install): old way
+      const ta = document.createElement('textarea'); ta.value = text;
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); done();
+    }
+  }
+
   async function renderApiList(which) {
     const box = document.getElementById(which === 'rc' ? 'yang-rc-list' : 'yang-nc2-list');
     box.innerHTML = '<span style="color:#94a3b8; font-size:12px;">loading…</span>';
@@ -11026,14 +11037,15 @@ function initV18Yang() {
           <input type="checkbox" class="yang-api-chk" data-id="${a.id}">
           ${which === 'rc'
             ? `<span style="min-width:52px; text-align:center; font-size:10px; font-weight:700; color:#fff; background:${mColor[a.method] || '#64748b'}; border-radius:3px; padding:2px 0;">${escapeHtml(a.method || '')}</span>
-               <input class="yang-api-uri" value="${escapeHtml(a.uri || '')}" style="flex:1; font-family:ui-monospace,monospace; font-size:11px; padding:4px;">`
+               <input class="yang-api-uri" value="${escapeHtml(a.uri || '')}" style="flex:1; font-family:ui-monospace,monospace; font-size:11px; padding:4px;">
+               <button class="small yang-api-copy" data-what="uri" title="Copy the URI">📋 URI</button>`
             : `<span style="min-width:80px; text-align:center; font-size:10px; font-weight:700; color:#fff; background:#0e7c9e; border-radius:3px; padding:2px 0;">${escapeHtml(a.operation || '')}</span>
                <span style="flex:1; font-size:11px; color:#64748b;">${escapeHtml(a.note || '')}</span>`}
           <button class="small yang-api-run" data-id="${a.id}" style="background:#15803d; color:#fff; border-color:#15803d;">▶ Run</button>
           ${which === 'nc' ? `<button class="small yang-api-load" data-id="${a.id}" title="Load into the RPC editor above">⬆ Load</button>` : ''}
           <button class="small yang-api-save" data-id="${a.id}">💾</button>
         </div>
-        ${a.payload ? `<details style="margin-top:4px;"><summary style="font-size:11px; color:#64748b; cursor:pointer;">payload</summary><textarea class="yang-api-payload" rows="7" style="width:100%; font-family:ui-monospace,monospace; font-size:11px; box-sizing:border-box;">${escapeHtml(a.payload)}</textarea></details>` : ''}
+        ${a.payload ? `<details style="margin-top:4px;"><summary style="font-size:11px; color:#64748b; cursor:pointer;">payload <button class="small yang-api-copy" data-what="payload" title="Copy the payload" style="font-size:10px; padding:0 6px;">📋 copy</button></summary><textarea class="yang-api-payload" rows="7" style="width:100%; font-family:ui-monospace,monospace; font-size:11px; box-sizing:border-box;">${escapeHtml(a.payload)}</textarea></details>` : ''}
         ${which === 'rc' && rcRunMode === 'curl' ? `<details class="yang-api-curl-wrap" style="margin-top:4px;"><summary style="font-size:11px; color:#0e7c9e; cursor:pointer;">curl command <button class="small yang-api-curlcopy" data-id="${a.id}" style="font-size:10px; padding:0 6px;">📋 copy</button></summary><pre class="yang-api-curl" style="margin:4px 0 0; white-space:pre-wrap; word-break:break-all; background:#0f172a; color:#a7f3d0; font-size:11px; padding:8px; border-radius:4px;"></pre></details>` : ''}
         ${which === 'rc' && a.note ? `<div style="font-size:10px; color:#94a3b8; margin-top:2px;">${escapeHtml(a.note)}</div>` : ''}
         <pre class="yang-api-result resizable" style="display:none; margin-top:6px; height:280px; min-height:100px; overflow:auto; background:#0f172a; color:#e2e8f0; font-size:11px; padding:8px; border-radius:4px;"></pre>
@@ -11082,6 +11094,14 @@ function initV18Yang() {
       e.preventDefault();
       const pre = b.closest('.yang-api-item').querySelector('.yang-api-curl');
       navigator.clipboard.writeText(pre.textContent); b.textContent = '✓'; setTimeout(() => b.textContent = '📋 copy', 900);
+    }));
+
+    // 1.73.3: 📋 copy the URI or the payload (what is in the box now, edits included)
+    box.querySelectorAll('.yang-api-copy').forEach(b => b.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();          // inside <summary>: don't fold/unfold
+      const item = b.closest('.yang-api-item');
+      const el = item.querySelector(b.dataset.what === 'uri' ? '.yang-api-uri' : '.yang-api-payload');
+      copyText(el ? el.value : '', b);
     }));
 
     // v1.40.0: load a saved NETCONF payload into the RPC editor
