@@ -1,3 +1,10 @@
+## hitech_automation_ai.1.73.2 — 2026-11-28
+
+- YANG › Explore-YANG › Load module → tree with **Depth limit = unlimited** gave **HTTP 500** for big modules
+  (Cisco-IOS-XE-native: ~42 MB of JSON). Cloud Run refuses any single response over 32 MB. The public site's
+  gateway now sends answers over 1 MB gzip-compressed (native unlimited: 42.5 MB → 2.9 MB); the browser
+  unpacks them. Streams (AI chat) are not touched. Installed copies were never affected (no Cloud Run limit).
+
 ## hitech_automation_ai.1.73.1 — 2026-11-28
 
 - YANG › RESTCONF-YANG and NETCONF-YANG: **🔍 search your endpoints** box above the list of collected
