@@ -1,3 +1,12 @@
+## hitech_automation_ai.1.74.2 — 2026-12-02
+
+- AI agent, RESTCONF writes: clearer rules in the POST / PUT / PATCH tool descriptions (seen 2 Dec: the agent tried
+  POST on `…/interface/Loopback` and on `…/Loopback=131`, both HTTP 400). POST = URI is the parent container, body's
+  top key the module-prefixed child, a list entry as an array; PUT = URI is the entry itself, key must match;
+  PATCH = preferred on IOS XE, body starts with the URI's last node. Each with a Loopback131 example.
+- AI chat: after **Approve / Reject**, the reply shows only the new steps ("… N earlier step(s) shown above"),
+  not the whole run again. Steps after an approval now have their time, so the **⏱ total** is right.
+
 ## hitech_automation_ai.1.74.1 — 2026-12-02
 
 - AI chat: tool calls are readable. Each argument on its own line; payloads as code blocks — **RESTCONF JSON indented**,

@@ -629,6 +629,7 @@ async def _continue_loop(paused: _PausedRun) -> AgentResult:
                 run_id=cont_run_uuid,
             )
 
+        llm_start = time.monotonic()                          # 1.74.2: time this step
         try:
             resp: ChatResponse = await paused.provider.chat(
                 messages=history,
@@ -647,6 +648,7 @@ async def _continue_loop(paused: _PausedRun) -> AgentResult:
                 total_cost_usd=total_cost,
             )
 
+        llm_elapsed = round(time.monotonic() - llm_start, 2)
         if resp.input_tokens:  total_in  += resp.input_tokens
         if resp.output_tokens: total_out += resp.output_tokens
         if resp.cost_usd:      total_cost += resp.cost_usd
@@ -656,6 +658,7 @@ async def _continue_loop(paused: _PausedRun) -> AgentResult:
                 kind="llm_text", iteration=iteration, text=resp.content,
                 input_tokens=resp.input_tokens, output_tokens=resp.output_tokens,
                 cost_usd=resp.cost_usd, model=resp.model,
+                elapsed_seconds=llm_elapsed,                  # 1.74.2
             ))
 
         if not resp.tool_calls:
@@ -663,6 +666,7 @@ async def _continue_loop(paused: _PausedRun) -> AgentResult:
                 kind="final", iteration=iteration, text=resp.content,
                 input_tokens=resp.input_tokens, output_tokens=resp.output_tokens,
                 cost_usd=resp.cost_usd, model=resp.model,
+                elapsed_seconds=llm_elapsed,                  # 1.74.2
             ))
             _cleanup_cont()
             return AgentResult(
@@ -678,7 +682,9 @@ async def _continue_loop(paused: _PausedRun) -> AgentResult:
         for tc in resp.tool_calls:
             trace.append(AgentStep(kind="tool_call", iteration=iteration,
                                    tool_name=tc.name, tool_args=tc.arguments))
+            tool_start = time.monotonic()                      # 1.74.2
             output, is_error = await execute_tool(tc, paused.device_ctx)
+            tool_elapsed = round(time.monotonic() - tool_start, 2)
 
             pending_info = _extract_approval_pending(output)
             if pending_info is not None:
@@ -709,7 +715,7 @@ async def _continue_loop(paused: _PausedRun) -> AgentResult:
 
             trace.append(AgentStep(kind="tool_result", iteration=iteration,
                                    tool_name=tc.name, tool_result=output,
-                                   is_error=is_error))
+                                   is_error=is_error, elapsed_seconds=tool_elapsed))
             history.append(ChatMessage(role="tool", content=output, tool_call_id=tc.id))
 
     trace.append(AgentStep(

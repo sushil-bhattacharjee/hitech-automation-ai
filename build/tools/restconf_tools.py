@@ -110,8 +110,14 @@ RESTCONF_TOOLS: list[ToolDefinition] = [
     ToolDefinition(
         name="propose_restconf_post",
         description=(
-            "Propose a RESTCONF POST (create new resource). Requires user "
-            "approval before being applied. Returns a proposal_id."
+            "Propose a RESTCONF POST: create a NEW child that does not exist yet. Requires approval. "
+            "URI = the PARENT container, never the new entry and never 'List=key'. "
+            "Body top key = the module-prefixed child of the URI's last node; a list entry is an array. "
+            "Example: yang_path 'Cisco-IOS-XE-native:native/interface', body "
+            "{\"Cisco-IOS-XE-native:Loopback\":[{\"name\":131,...}]}. "
+            "409 data-exists = it is already there: use PATCH. "
+            "On IOS XE prefer propose_restconf_patch. If unsure, call search_corpus "
+            "'RESTCONF POST PUT PATCH rules' first."
         ),
         parameters={
             "type": "object",
@@ -119,7 +125,7 @@ RESTCONF_TOOLS: list[ToolDefinition] = [
                 "device_name": {"type": "string"},
                 "yang_path": {
                     "type": "string",
-                    "description": "Parent path under which to create the new resource.",
+                    "description": "The PARENT container (e.g. Cisco-IOS-XE-native:native/interface), not the new entry.",
                 },
                 "json_payload": {
                     "type": "string",
@@ -136,8 +142,11 @@ RESTCONF_TOOLS: list[ToolDefinition] = [
     ToolDefinition(
         name="propose_restconf_put",
         description=(
-            "Propose a RESTCONF PUT (replace resource). Requires approval. "
-            "Use this to fully replace a resource — semantics differ from PATCH."
+            "Propose a RESTCONF PUT: create OR REPLACE the target. Requires approval. "
+            "URI = the entry itself (e.g. 'Cisco-IOS-XE-native:native/interface/Loopback=131'). "
+            "Body = that same node, and its key must match the URI: "
+            "{\"Cisco-IOS-XE-native:Loopback\":[{\"name\":131,...}]}. "
+            "Anything under the target that is not in the body is DELETED."
         ),
         parameters={
             "type": "object",
@@ -153,8 +162,11 @@ RESTCONF_TOOLS: list[ToolDefinition] = [
     ToolDefinition(
         name="propose_restconf_patch",
         description=(
-            "Propose a RESTCONF PATCH (merge into resource). Requires approval. "
-            "Use this to add/modify specific leaves without replacing siblings."
+            "Propose a RESTCONF PATCH: merge into the target; siblings are kept. Requires approval. "
+            "Preferred way to create or change config on IOS XE. "
+            "Body top key = the module-prefixed last node of the URI. Example (creates Loopback131): "
+            "yang_path 'Cisco-IOS-XE-native:native/interface', body "
+            "{\"Cisco-IOS-XE-native:interface\":{\"Loopback\":[{\"name\":131,...}]}}."
         ),
         parameters={
             "type": "object",

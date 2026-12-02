@@ -3484,7 +3484,8 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
-function renderAgentTrace(result) {
+// 1.74.2: skip = steps already shown in the reply before the approval
+function renderAgentTrace(result, skip = 0) {
   const parts = [`<div class="agent-trace">`];
   parts.push(`<div style="font-size:12px; color:var(--muted); margin-bottom:6px;">`);
   parts.push(`🤖 <strong>Agentic run</strong> — ${result.iterations} iteration(s), stopped: ${result.stopped_reason}`);
@@ -3499,7 +3500,8 @@ function renderAgentTrace(result) {
   }
 
   let lastIter = -1;
-  for (const step of result.trace) {
+  if (skip > 0) parts.push(`<div style="font-size:11px; color:var(--muted);">… ${skip} earlier step(s) shown above</div>`);
+  for (const step of result.trace.slice(skip)) {   // 1.74.2: only steps not shown yet
     if (step.kind === 'final') continue;  // final answer is shown below as Markdown
     if (step.iteration !== lastIter) {
       const t = iterTotalSec[step.iteration];
@@ -3627,6 +3629,7 @@ function prettyToolArgs(args) {
 // ============================================================ //
 
 let CURRENT_APPROVAL_RUN_ID = null;
+const TRACE_SHOWN = {};   // 1.74.2: run_id -> how many trace steps that reply already showed
 
 function openApprovalModal(runId, proposal) {
   CURRENT_APPROVAL_RUN_ID = runId;
@@ -3687,7 +3690,8 @@ async function submitApprovalDecision(approved) {
       appendMessage('assistant', `⚠️ Approval failed: ${err.detail || r.statusText}`);
     } else {
       const data = await r.json();
-      const traceHtml = renderAgentTrace(data);
+      const traceHtml = renderAgentTrace(data, TRACE_SHOWN[runId] || 0);   // 1.74.2: only the new steps
+      if (data.run_id && data.trace) TRACE_SHOWN[data.run_id] = data.trace.length;  // in case it pauses again
       const finalText = data.final_answer || (approved ? '(committed)' : '(rejected)');
       appendMessageHtml('assistant', traceHtml + renderMarkdownToHTML(finalText));
       CHAT_HISTORY.push({ role: 'assistant', content: finalText });
@@ -3840,6 +3844,7 @@ async function sendChat() {
       } else {
         const data = await r.json();
         const traceHtml = renderAgentTrace(data);
+        if (data.run_id && data.trace) TRACE_SHOWN[data.run_id] = data.trace.length;   // 1.74.2
         const finalText = data.final_answer || '(no final answer)';
         appendMessageHtml('assistant', traceHtml + renderMarkdownToHTML(finalText));
         // Push only the final answer to history (the trace would confuse follow-ups)
