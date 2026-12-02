@@ -1,3 +1,8 @@
+## hitech_automation_ai.1.74.3 — 2026-12-02
+
+- Public site: **Lab devices** and **Account** (or **Sign in**) no longer sit over the page at the bottom left. They are
+  hidden behind a small round **☰** tab; click it to show them, click again to hide. Their panels open just above.
+
 ## hitech_automation_ai.1.74.2 — 2026-12-02
 
 - AI agent, RESTCONF writes: clearer rules in the POST / PUT / PATCH tool descriptions (seen 2 Dec: the agent tried
