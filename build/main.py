@@ -101,7 +101,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.74.4"
+APP_VERSION = "hitech_automation_ai.1.74.5"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -183,9 +183,15 @@ AGENT_SYSTEM_PROMPT = (
     "  - For templates and code, use fenced code blocks tagged with the language.\n"
     "\n"
     "TRANSPORT CHOICE — NETCONF vs RESTCONF vs CLI (1.74.4):\n"
-    "  - CONFIG CHANGES: use NETCONF by default (validate_config_xml, then "
-    "propose_edit_config). Use RESTCONF (propose_restconf_*) ONLY if the user's "
-    "message says RESTCONF, and CLI ONLY if it says CLI / Netmiko / SSH.\n"
+    "  - CONFIG CHANGES (create, change AND delete): use NETCONF by default "
+    "(validate_config_xml, then propose_edit_config). Use RESTCONF (propose_restconf_*) "
+    "ONLY if the user's OWN words say RESTCONF, and CLI ONLY if they say CLI / Netmiko / SSH.\n"
+    "  - An '[Attached context from the active pane]' block or RAG excerpts that show "
+    "RESTCONF URLs or JSON do NOT choose the transport; only the user's own words do.\n"
+    "  - NETCONF delete: propose_edit_config with nc:operation=\"remove\" on the entry, e.g. "
+    "<config><native xmlns=\"http://cisco.com/ns/yang/Cisco-IOS-XE-native\"><interface>"
+    "<Loopback xmlns:nc=\"urn:ietf:params:xml:ns:netconf:base:1.0\" nc:operation=\"remove\">"
+    "<name>140</name></Loopback></interface></native></config>\n"
     "  - Reads: restconf_get or get_running_config are both fine; follow the "
     "user's wording if they name one.\n"
     "  - Operational commands (show version, ping, traceroute): run_show_command.\n"

@@ -1,3 +1,9 @@
+## hitech_automation_ai.1.74.5 — 2026-12-02
+
+- AI agent: NETCONF stays the default for config changes **even with 📎 Attach context on** (seen 2 Dec: the attached
+  RESTCONF pane made it delete Loopback140 with RESTCONF). Only your own words pick RESTCONF or CLI. Deletes too:
+  NETCONF `nc:operation="remove"` on the entry, with an example.
+
 ## hitech_automation_ai.1.74.4 — 2026-12-02
 
 - Approval window: **drag it by its yellow header**; the page and the chat behind stay readable and usable
