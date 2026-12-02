@@ -2562,6 +2562,9 @@ out-octets = state/counters/out-octets</textarea>
           <button id="yang-nc2-load" class="small" style="background:#2563eb; color:#fff; border-color:#2563eb;">Load module → tree</button>
           <span style="font-size:12px; color:#94a3b8;">Tick nodes / fill values below, then Build RPC. (The Explore-YANG tab shares the same tree.)</span>
         </div>
+        <!-- 1.74.6: the Explore-YANG search box + results move here with the tree -->
+        <div id="yang-nc2-searchhost" style="display:flex; gap:8px; align-items:center; margin-bottom:6px;"></div>
+        <div id="yang-nc2-searchres"></div>
         <div id="yang-nc2-treehost" data-ysec="YANG tree" style="margin-bottom:12px;"></div>
 
         <div data-ysec="RPC &amp; device reply" style="display:flex; gap:12px; align-items:flex-start; margin-bottom:12px;">
@@ -10156,6 +10159,17 @@ function initV18Yang() {
   // back in exactly the same place (a marker beats fragile sibling lookups).
   const treeAnchor = document.createComment('yang-tree-anchor');
   if (treeSplit && exploreHost) exploreHost.insertBefore(treeAnchor, treeSplit);
+  // 1.74.6: the search box (+ "exact") and its results list move with the tree, so
+  // NETCONF-YANG gets the same search. Same elements = same listeners and state.
+  const searchParts = [
+    [document.getElementById('yang-tree-search'), 'yang-nc2-searchhost'],
+    [document.getElementById('yang-search-exact')?.closest('label'), 'yang-nc2-searchhost'],
+    [document.getElementById('yang-search-results'), 'yang-nc2-searchres'],
+  ].filter(([el]) => el).map(([el, ncId]) => {
+    const mark = document.createComment('yang-search-anchor');
+    el.parentElement.insertBefore(mark, el);
+    return {el, ncId, mark};
+  });
   function mountTree(where) {
     if (!treeSplit) return;
     const host = where === 'nc'
@@ -10164,6 +10178,10 @@ function initV18Yang() {
     if (!host || treeSplit.parentElement === host) return;
     if (where === 'nc') host.appendChild(treeSplit);
     else exploreHost.insertBefore(treeSplit, treeAnchor.nextSibling);
+    searchParts.forEach(({el, ncId, mark}) => {           // 1.74.6
+      if (where === 'nc') document.getElementById(ncId).appendChild(el);
+      else mark.parentNode.insertBefore(el, mark.nextSibling);
+    });
   }
 
   // NETCONF-YANG set/module pickers mirror Explore's (same sets, same modules)

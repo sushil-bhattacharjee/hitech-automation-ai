@@ -1,3 +1,9 @@
+## hitech_automation_ai.1.74.6 — 2026-12-02
+
+- YANG › NETCONF-YANG: the **🔎 find** box (with **exact**, the match list and ‹ Prev / Next ›) is there too, above the
+  tree, like in Explore-YANG. It is the same search (the two tabs share one tree): bgp · //bgp · /native/router/bgp ·
+  router/bgp · /native/*/bgp; click a match to jump to it, Enter = next.
+
 ## hitech_automation_ai.1.74.5 — 2026-12-02
 
 - AI agent: NETCONF stays the default for config changes **even with 📎 Attach context on** (seen 2 Dec: the attached
