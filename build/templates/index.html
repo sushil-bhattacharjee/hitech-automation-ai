@@ -2936,19 +2936,20 @@ out-octets = state/counters/out-octets</textarea>
 <!-- ============================================================ -->
 <div id="approval-modal-backdrop" style="
     display:none; position:fixed; top:0; left:0; right:0; bottom:0;
-    background:rgba(15,23,42,0.55); z-index:9999;
+    background:rgba(15,23,42,0.15); z-index:9999; pointer-events:none;  /* 1.74.4: page and chat stay usable */
     align-items:center; justify-content:center;
   ">
-  <div id="approval-modal" style="
+  <div id="approval-modal" style="pointer-events:auto; position:relative;
       background:white; border-radius:8px; width:min(900px, 92vw);
       max-height:88vh; display:flex; flex-direction:column;
       box-shadow:0 12px 40px rgba(0,0,0,0.25); overflow:hidden;
     ">
-    <div style="padding:14px 18px; background:#fef3c7; border-bottom:1px solid #fcd34d;
-                display:flex; justify-content:space-between; align-items:center;">
+    <div id="approval-drag" title="Drag to move" style="padding:14px 18px; background:#fef3c7; border-bottom:1px solid #fcd34d;
+                display:flex; justify-content:space-between; align-items:center; cursor:move; user-select:none;">
       <div>
         <div style="font-weight:700; font-size:15px; color:#78350f;">
-          ⚠️ Approval Required — NETCONF Write
+          ⚠️ Approval Required — <span id="approval-kind">NETCONF</span> Write
+          <span style="font-weight:400; font-size:11px; color:#92400e;">(drag to move)</span>
         </div>
         <div style="font-size:12px; color:#92400e; margin-top:2px;">
           The agent wants to commit a change to a device. Review the diff below before approving.
@@ -2989,6 +2990,8 @@ out-octets = state/counters/out-octets</textarea>
 
     <div style="padding:12px 18px; border-top:1px solid var(--border);
                 display:flex; gap:10px; justify-content:flex-end; background:#f8fafc;">
+      <input id="approval-reason" type="text" placeholder="Reason for Reject (optional) — the AI then proposes again"
+             style="flex:1; font-size:12px; padding:5px 8px; border:1px solid var(--border); border-radius:4px;">
       <button id="approval-reject-btn" class="small" style="background:#fee2e2; color:#991b1b; border-color:#fca5a5;">
         ✕ Reject
       </button>
@@ -3526,9 +3529,13 @@ function renderAgentTrace(result, skip = 0) {
       const out = step.tool_result || '(no output)';
       const truncated = out.length > 4000 ? out.slice(0, 4000) + '\n... [truncated for display]' : out;
       const tStr = step.elapsed_seconds != null ? ` <span style="font-weight:normal; opacity:0.6;">(${step.elapsed_seconds.toFixed(1)}s)</span>` : '';
-      parts.push(`<div class="agent-step ${cls}">`);
-      parts.push(`<details ${step.is_error ? 'open' : ''}>`);
-      parts.push(`<summary class="step-title">${icon} Tool result: <code>${escapeHtml(step.tool_name)}</code>${tStr}</summary>`);
+      // 1.74.4: the result of Approve / Reject is shown open, green or red
+      const decided = /^User (approved|REJECTED) proposal/.test(out);
+      const ok = decided && out.startsWith('User approved') && !step.is_error;
+      const dIcon = ok ? '✅ Applied' : (out.startsWith('User REJECTED') ? '❌ Rejected' : '❌ Failed');
+      parts.push(`<div class="agent-step ${cls}"${decided ? ` style="border-left:4px solid ${ok ? '#16a34a' : '#dc2626'}"` : ''}>`);
+      parts.push(`<details ${(step.is_error || decided) ? 'open' : ''}>`);
+      parts.push(`<summary class="step-title">${decided ? dIcon + ' — ' : icon + ' '}Tool result: <code>${escapeHtml(step.tool_name)}</code>${tStr}</summary>`);
       parts.push(`<pre>${escapeHtml(truncated)}</pre>`);
       parts.push(`</details>`);
       parts.push(`</div>`);
@@ -3654,6 +3661,11 @@ function openApprovalModal(runId, proposal) {
     payload = proposal.payload_text;
   }
   document.getElementById('approval-payload-label').textContent = label;
+  // 1.74.4: right title, empty reason, back in the centre
+  document.getElementById('approval-kind').textContent =
+    label.includes('RESTCONF') ? 'RESTCONF' : label.includes('CLI') ? 'CLI' : 'NETCONF';
+  document.getElementById('approval-reason').value = '';
+  resetApprovalPos();
   document.getElementById('approval-xml').textContent = payload || '(no payload)';
   document.getElementById('approval-modal-backdrop').style.display = 'flex';
 }
@@ -3683,7 +3695,8 @@ async function submitApprovalDecision(approved) {
     const r = await fetch('/api/agent/approve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ run_id: runId, approved }),
+      body: JSON.stringify({ run_id: runId, approved,
+                             reason: approved ? '' : (document.getElementById('approval-reason').value || '') }),
     });
     if (!r.ok) {
       const err = await r.json().catch(() => ({ detail: r.statusText }));
@@ -3713,7 +3726,25 @@ async function submitApprovalDecision(approved) {
   }
 }
 
+// 1.74.4: drag the approval window by its yellow header
+let resetApprovalPos = () => {};
+function initApprovalDrag() {
+  const bar = document.getElementById('approval-drag'), box = document.getElementById('approval-modal');
+  let sx = 0, sy = 0, ox = 0, oy = 0;
+  bar.addEventListener('mousedown', e => {
+    if (e.target.closest('button')) return;           // the ✕ still closes
+    sx = e.clientX - ox; sy = e.clientY - oy;
+    const move = ev => { ox = ev.clientX - sx; oy = ev.clientY - sy;
+                         box.style.transform = `translate(${ox}px, ${oy}px)`; };
+    const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); };
+    document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    e.preventDefault();
+  });
+  resetApprovalPos = () => { ox = oy = 0; box.style.transform = ''; };
+}
+
 function initApprovalModal() {
+  initApprovalDrag();
   document.getElementById('approval-approve-btn').addEventListener('click', () => submitApprovalDecision(true));
   document.getElementById('approval-reject-btn').addEventListener('click', () => submitApprovalDecision(false));
   document.getElementById('approval-modal-x').addEventListener('click', closeApprovalModal);

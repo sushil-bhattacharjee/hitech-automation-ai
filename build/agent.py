@@ -472,7 +472,7 @@ def _extract_approval_pending(tool_output: str) -> Optional[dict]:
     return None
 
 
-async def continue_agent(run_id: str, approved: bool) -> AgentResult:
+async def continue_agent(run_id: str, approved: bool, reason: str = "") -> AgentResult:
     """Resume a paused agent run after the user approves/rejects the proposal.
 
     The agent loop picks up where it left off, feeding the LLM either the
@@ -513,9 +513,7 @@ async def continue_agent(run_id: str, approved: bool) -> AgentResult:
                 is_err = isinstance(res, str) and res.startswith("[")
             else:
                 rp = get_restconf_proposal(pid)
-                tool_message = (f"User REJECTED proposal {pid} for device "
-                                f"{rp.device_name if rp else '(unknown)'}. Do NOT retry the same change. "
-                                "Explain to the user what was rejected and ask how they'd like to proceed.")
+                tool_message = _reject_message(pid, rp.device_name if rp else "(unknown)", reason)
                 is_err = False
             step_tool = "apply_restconf_change" if approved else "propose_restconf"
         audit.log_event("agent_resumed", run_id=run_id, proposal_id=pid, approved=approved)
@@ -523,6 +521,12 @@ async def continue_agent(run_id: str, approved: bool) -> AgentResult:
                                       tool_name=step_tool, tool_result=tool_message, is_error=is_err))
         paused.history.append(ChatMessage(role="tool", content=tool_message,
                                           tool_call_id=paused.pending_tool_call_id))
+        if not approved and not reason.strip():          # 1.74.4: Reject with no reason = stop here
+            rp_dev = None
+            if pid.startswith("rcprop_"):
+                rp = get_restconf_proposal(pid)
+                rp_dev = rp.device_name if rp else None
+            return _stopped_rejected(paused, rp_dev)
         return await _continue_loop(paused)
 
     # Record decision in the netconf module's pending store
@@ -553,11 +557,7 @@ async def continue_agent(run_id: str, approved: bool) -> AgentResult:
     else:
         p = get_proposal(paused.pending_proposal_id)
         device_name = p.device_name if p else "(unknown)"
-        tool_message = (
-            f"User REJECTED proposal {paused.pending_proposal_id} for device "
-            f"{device_name}. Do NOT retry the same change. Explain to the user "
-            f"what was rejected and ask how they'd like to proceed."
-        )
+        tool_message = _reject_message(paused.pending_proposal_id, device_name, reason)
         paused.trace.append(AgentStep(
             kind="tool_result",
             iteration=paused.iteration,
@@ -573,8 +573,34 @@ async def continue_agent(run_id: str, approved: bool) -> AgentResult:
         tool_call_id=paused.pending_tool_call_id,
     ))
 
+    if not approved and not reason.strip():              # 1.74.4: Reject with no reason = stop here
+        p = get_proposal(paused.pending_proposal_id)
+        return _stopped_rejected(paused, p.device_name if p else None)
+
     # Continue the loop from iteration+1
     return await _continue_loop(paused)
+
+
+def _reject_message(pid: str, device: str, reason: str) -> str:
+    """1.74.4: what the AI is told after Reject (only used when the user gave a reason)."""
+    if reason.strip():
+        return (f"User REJECTED proposal {pid} for device {device}. Their reason: {reason.strip()!r}. "
+                "Do NOT re-propose the same change. Propose ONE corrected change that follows the "
+                "reason, or ask the user if the reason is unclear.")
+    return (f"User REJECTED proposal {pid} for device {device}. Do NOT retry the same change. "
+            "Explain to the user what was rejected and ask how they'd like to proceed.")
+
+
+def _stopped_rejected(paused: "_PausedRun", device: Optional[str]) -> AgentResult:
+    """1.74.4: Reject without a reason ends the run; the AI is not called again."""
+    msg = f"❌ Rejected: nothing was changed on {device or 'the device'}."
+    paused.trace.append(AgentStep(kind="final", iteration=paused.iteration, text=msg))
+    return AgentResult(
+        final_answer=msg, trace=paused.trace, iterations=paused.iteration,
+        stopped_reason="rejected",
+        total_input_tokens=paused.total_in, total_output_tokens=paused.total_out,
+        total_cost_usd=paused.total_cost,
+    )
 
 
 async def _continue_loop(paused: _PausedRun) -> AgentResult:

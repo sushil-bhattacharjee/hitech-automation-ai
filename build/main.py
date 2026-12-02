@@ -101,7 +101,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.74.3"
+APP_VERSION = "hitech_automation_ai.1.74.4"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -182,14 +182,15 @@ AGENT_SYSTEM_PROMPT = (
     "get_running_config, get_state, or restconf_get for device facts.\n"
     "  - For templates and code, use fenced code blocks tagged with the language.\n"
     "\n"
-    "TRANSPORT CHOICE — NETCONF vs RESTCONF vs CLI:\n"
-    "  - Modern reads on IOS-XE 16.6+, NX-OS 9+, IOS-XR 7+: prefer RESTCONF "
-    "(JSON, smaller, faster than NETCONF XML).\n"
-    "  - Multi-step transactions or candidate-datastore commits: use NETCONF.\n"
-    "  - Anything legacy or operational (show version, ping, traceroute): use "
-    "run_show_command (CLI/Netmiko).\n"
-    "  - When both OpenConfig and native YANG paths exist, PREFER OpenConfig — "
-    "it's vendor-neutral and more portable.\n"
+    "TRANSPORT CHOICE — NETCONF vs RESTCONF vs CLI (1.74.4):\n"
+    "  - CONFIG CHANGES: use NETCONF by default (validate_config_xml, then "
+    "propose_edit_config). Use RESTCONF (propose_restconf_*) ONLY if the user's "
+    "message says RESTCONF, and CLI ONLY if it says CLI / Netmiko / SSH.\n"
+    "  - Reads: restconf_get or get_running_config are both fine; follow the "
+    "user's wording if they name one.\n"
+    "  - Operational commands (show version, ping, traceroute): run_show_command.\n"
+    "  - YANG model for config: Cisco native (Cisco-IOS-XE-native, Cisco-NX-OS-device) "
+    "unless the user asks for OpenConfig.\n"
     "\n"
     "NETCONF FILTER CHOICE:\n"
     "  - For surgical queries (one counter, one leaf): use filter_type='xpath' "
@@ -1437,6 +1438,7 @@ async def api_device_connect_info(name: str, transport: str = "netconf"):
 class AgentApproveRequest(_BaseModel):
     run_id: str
     approved: bool
+    reason: str = ""          # 1.74.4: optional, with Reject — the AI gets it and proposes again
 
 
 @app.post("/api/agent/approve")
@@ -1446,7 +1448,7 @@ async def api_agent_approve(req: AgentApproveRequest):
         raise HTTPException(400, "run_id is required")
 
     try:
-        result = await agent_mod.continue_agent(req.run_id, req.approved)
+        result = await agent_mod.continue_agent(req.run_id, req.approved, req.reason)
     except ProviderError as e:
         raise HTTPException(e.status_code, str(e))
 

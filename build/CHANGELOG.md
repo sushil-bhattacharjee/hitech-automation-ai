@@ -1,3 +1,14 @@
+## hitech_automation_ai.1.74.4 — 2026-12-02
+
+- Approval window: **drag it by its yellow header**; the page and the chat behind stay readable and usable
+  (lighter shade, no click-blocking). The title says what it is: RESTCONF, NETCONF or CLI (it always said NETCONF).
+- **Reject stops the run**: "❌ Rejected: nothing was changed on <device>", and the AI is not called again (seen 2 Dec:
+  after a Reject it ran 3 more steps and proposed the same change). New **Reason** box next to Reject: type one and
+  the AI gets it and proposes a corrected change.
+- The result of Approve / Reject is shown open in the trace: ✅ Applied (green) or ❌ Rejected / Failed (red).
+- AI agent: **NETCONF is the default for config changes**; RESTCONF only if your message says RESTCONF, CLI only if
+  it says CLI / Netmiko / SSH. Config uses the Cisco native YANG models unless you ask for OpenConfig.
+
 ## hitech_automation_ai.1.74.3 — 2026-12-02
 
 - Public site: **Lab devices** and **Account** (or **Sign in**) no longer sit over the page at the bottom left. They are
