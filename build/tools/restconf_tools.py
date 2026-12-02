@@ -388,6 +388,38 @@ async def tool_restconf_list_capabilities(args: dict) -> str:
     return f"[RESTCONF HTTP {status}] {_truncate(body, 1200)}"
 
 
+async def _current_json(d, yang_path: str) -> str:
+    """GET the target now and return it as indented JSON (or a short note)."""
+    headers = {
+        "Authorization": _basic_auth(d.username, d.password),
+        "Accept": "application/yang-data+json",
+    }
+    try:
+        status, body = await _http_request("GET", _restconf_url(d, yang_path), headers,
+                                           verify=d.restconf_verify_tls)
+    except Exception as e:                      # never block the proposal
+        return f"(could not read current value: {type(e).__name__})"
+    if status in (204, 404):
+        return "(not configured yet)"
+    if not (200 <= status < 300):
+        return f"(could not read current value: HTTP {status})"
+    try:
+        return json.dumps(json.loads(body), indent=2)
+    except (ValueError, TypeError):
+        return body
+
+
+def _json_diff(old: str, new: str, max_lines: int = 200) -> str:
+    """Unified diff of two pretty JSON texts (current -> proposed)."""
+    import difflib
+    out = list(difflib.unified_diff(old.splitlines(), new.splitlines(),
+                                    fromfile="current", tofile="proposed",
+                                    lineterm="", n=3))
+    if len(out) > max_lines:
+        out = out[:max_lines] + [f"... [{len(out) - max_lines} more diff lines]"]
+    return "\n".join(out) if out else "(no differences: the device already has this)"
+
+
 async def _propose_write(args: dict, method: str) -> dict:
     """Shared core for propose_restconf_post/put/patch/delete."""
     d, err = _resolve_device(args.get("device_name", ""))
@@ -414,6 +446,15 @@ async def _propose_write(args: dict, method: str) -> dict:
         except json.JSONDecodeError as e:
             return {"_error": f"json_payload is not valid JSON: {e}"}
 
+    # 1.74.1: pretty payload + diff (current -> proposed) for the approval modal,
+    # like NETCONF's propose_edit_config. Best effort: a failed GET never blocks.
+    pretty_payload = ""
+    if method != "DELETE":
+        pretty_payload = json.dumps(json.loads(json_payload), indent=2)
+    current_text = await _current_json(d, yang_path)
+    proposed_text = "(resource removed)" if method == "DELETE" else pretty_payload
+    diff_text = _json_diff(current_text, proposed_text)
+
     proposal_id = "rcprop_" + uuid.uuid4().hex[:12]
     _RESTCONF_PENDING[proposal_id] = PendingRestconfProposal(
         proposal_id=proposal_id,
@@ -437,6 +478,10 @@ async def _propose_write(args: dict, method: str) -> dict:
         "json_payload": json_payload,
         "summary": summary,
         "url": _restconf_url(d, yang_path),
+        # 1.74.1: for the approval modal
+        "payload_kind": "restconf",
+        "payload_text": f"{method} {_restconf_url(d, yang_path)}\n\n{pretty_payload or '(no body)'}",
+        "diff_text": diff_text,
     }
 
 

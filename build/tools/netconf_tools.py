@@ -886,6 +886,7 @@ async def tool_propose_edit_config(args: dict) -> dict:
         "summary": summary,
         "diff_text": diff_text,
         "config_xml": config_xml,
+        "payload_kind": "netconf",          # 1.74.1: approval modal label
     }
 
 

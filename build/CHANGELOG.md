@@ -1,3 +1,12 @@
+## hitech_automation_ai.1.74.1 — 2026-12-02
+
+- AI chat: tool calls are readable. Each argument on its own line; payloads as code blocks — **RESTCONF JSON indented**,
+  **NETCONF XML indented**, **Netmiko/CLI commands one per line** (was one long JSON string full of `\n`).
+- Approval window for **RESTCONF** writes (`propose_restconf_post/put/patch/delete`): it showed "(no diff available)"
+  and "(no payload)". Now it shows the request (method, URL, indented JSON) and a **diff current → proposed** (the
+  app GETs the target first; "(not configured yet)" when it isn't there). The heading says what it is: RESTCONF JSON,
+  NETCONF XML or CLI commands.
+
 ## hitech_automation_ai.1.74.0 — 2026-11-29
 
 - YANG › RESTCONF-YANG: **⤓ Export checked → curl** and **🐍 Export checked → Python**. Tick the endpoints you want;

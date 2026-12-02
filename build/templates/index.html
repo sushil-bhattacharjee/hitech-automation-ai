@@ -395,6 +395,13 @@
     color: #5b21b6;
     margin-left: 4px;
   }
+  /* 1.74.1: payload arguments as readable code blocks */
+  .agent-step .step-args .arg-key { color: #475569; font-weight: 600; }
+  .agent-step .step-args .arg-kind { font-size: 10px; color: var(--muted); border: 1px solid var(--border);
+                                     border-radius: 3px; padding: 0 4px; }
+  .agent-step .step-args pre.arg-block { background: #0f172a; color: #e2e8f0; border-radius: 4px;
+                                         padding: 8px 10px; margin: 4px 0 6px; white-space: pre;
+                                         overflow-x: auto; max-height: 320px; font-size: 12px; line-height: 1.4; }
   .agent-step details summary {
     cursor: pointer;
     user-select: none;
@@ -2971,8 +2978,8 @@ out-octets = state/counters/out-octets</textarea>
         border-radius:4px; font-family:monospace; font-size:12px; white-space:pre;
         overflow:auto; max-height:240px; line-height:1.4;">—</pre>
 
-      <div style="padding:6px 18px 4px; font-weight:600; font-size:12px; color:var(--muted);">
-        PROPOSED PAYLOAD (NETCONF &lt;config&gt; XML)
+      <div id="approval-payload-label" style="padding:6px 18px 4px; font-weight:600; font-size:12px; color:var(--muted);">
+        PROPOSED PAYLOAD
       </div>
       <pre id="approval-xml" style="
         margin:0 18px 14px; padding:10px; background:#0f172a; color:#e2e8f0;
@@ -3507,10 +3514,9 @@ function renderAgentTrace(result) {
       parts.push(`<div>${escapeHtml(step.text)}</div>`);
       parts.push(`</div>`);
     } else if (step.kind === 'tool_call') {
-      const args = step.tool_args ? JSON.stringify(step.tool_args) : '{}';
       parts.push(`<div class="agent-step tool-call">`);
       parts.push(`<div class="step-title">🛠 Calling tool: <code>${escapeHtml(step.tool_name)}</code></div>`);
-      parts.push(`<div class="step-args">${escapeHtml(args)}</div>`);
+      parts.push(prettyToolArgs(step.tool_args || {}));   // 1.74.1: JSON / XML / CLI, readable
       parts.push(`</div>`);
     } else if (step.kind === 'tool_result') {
       const cls = step.is_error ? 'tool-result error' : 'tool-result';
@@ -3548,6 +3554,75 @@ function renderAgentTrace(result) {
 }
 
 // ============================================================ //
+// 1.74.1: readable payloads (RESTCONF JSON, NETCONF XML, CLI)   //
+// ============================================================ //
+
+// Indent an XML string (one tag per line). Leaves it as it is if it isn't XML.
+function prettyXml(xml) {
+  const text = String(xml).trim();
+  if (!text.startsWith('<')) return text;
+  const tokens = text.replace(/>\s+</g, '><').split(/(?=<)|(?<=>)/).filter(t => t.trim());
+  const out = [];
+  let depth = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.startsWith('</')) {                       // closing tag
+      depth = Math.max(depth - 1, 0);
+      out.push('  '.repeat(depth) + t);
+    } else if (t.startsWith('<') && !t.startsWith('<?') && !t.startsWith('<!') && !t.endsWith('/>')) {
+      // opening tag: keep <tag>text</tag> on one line
+      if (tokens[i + 1] && !tokens[i + 1].startsWith('<') && tokens[i + 2] && tokens[i + 2].startsWith('</')) {
+        out.push('  '.repeat(depth) + t + tokens[i + 1] + tokens[i + 2]);
+        i += 2;
+      } else {
+        out.push('  '.repeat(depth) + t);
+        depth++;
+      }
+    } else {
+      out.push('  '.repeat(depth) + t.trim());       // <x/>, <?xml?>, or text
+    }
+  }
+  return out.join('\n');
+}
+
+// Pick a nice form for one argument value: JSON, XML, CLI lines or plain text.
+function prettyArgValue(key, val) {
+  if (Array.isArray(val) && val.every(v => typeof v === 'string')) {
+    return { kind: 'cli', text: val.join('\n') };                    // Netmiko command list
+  }
+  if (val !== null && typeof val === 'object') {
+    return { kind: 'json', text: JSON.stringify(val, null, 2) };
+  }
+  const str = String(val);
+  const t = str.trim();
+  if (t.startsWith('{') || t.startsWith('[')) {
+    try { return { kind: 'json', text: JSON.stringify(JSON.parse(t), null, 2) }; } catch (e) {}
+  }
+  if (t.startsWith('<')) return { kind: 'xml', text: prettyXml(t) };
+  if (/command|config_set|cli/i.test(key) || str.includes('\n')) return { kind: 'cli', text: str };
+  return { kind: 'text', text: str };
+}
+
+// The arguments of a tool call: short values on one line, payloads as code blocks.
+function prettyToolArgs(args) {
+  const keys = Object.keys(args || {});
+  if (!keys.length) return '<div class="step-args">(no arguments)</div>';
+  const out = ['<div class="step-args">'];
+  for (const k of keys) {
+    const v = prettyArgValue(k, args[k]);
+    if (v.kind === 'text' && !v.text.includes('\n')) {
+      out.push(`<div><span class="arg-key">${escapeHtml(k)}:</span> ${escapeHtml(v.text)}</div>`);
+    } else {
+      const label = { json: 'JSON', xml: 'XML', cli: 'CLI' }[v.kind] || '';
+      out.push(`<div><span class="arg-key">${escapeHtml(k)}:</span> <span class="arg-kind">${label}</span></div>`);
+      out.push(`<pre class="arg-block">${escapeHtml(v.text)}</pre>`);
+    }
+  }
+  out.push('</div>');
+  return out.join('');
+}
+
+// ============================================================ //
 // v1.4.0: Approval modal for NETCONF write tools               //
 // ============================================================ //
 
@@ -3559,7 +3634,24 @@ function openApprovalModal(runId, proposal) {
   document.getElementById('approval-summary').textContent = proposal.summary || '(no summary)';
   document.getElementById('approval-proposal-id').textContent = proposal.proposal_id || runId;
   document.getElementById('approval-diff').textContent = proposal.diff_text || '(no diff available)';
-  document.getElementById('approval-xml').textContent = proposal.config_xml || '(no payload)';
+  // 1.74.1: RESTCONF JSON, NETCONF XML or CLI, each shown readable
+  let label = 'PROPOSED PAYLOAD';
+  let payload = '';
+  if (proposal.payload_kind === 'restconf' || proposal.json_payload !== undefined) {
+    label = `PROPOSED RESTCONF REQUEST (${proposal.method || ''} · JSON)`;
+    payload = proposal.payload_text
+      || `${proposal.method || ''} ${proposal.url || proposal.yang_path || ''}\n\n` + prettyArgValue('json_payload', proposal.json_payload || '').text;
+  } else if (proposal.config_xml) {
+    label = 'PROPOSED PAYLOAD (NETCONF <config> XML)';
+    payload = prettyXml(proposal.config_xml);
+  } else if (proposal.commands || proposal.config_commands) {
+    label = 'PROPOSED CLI COMMANDS';
+    payload = prettyArgValue('commands', proposal.commands || proposal.config_commands).text;
+  } else if (proposal.payload_text) {
+    payload = proposal.payload_text;
+  }
+  document.getElementById('approval-payload-label').textContent = label;
+  document.getElementById('approval-xml').textContent = payload || '(no payload)';
   document.getElementById('approval-modal-backdrop').style.display = 'flex';
 }
 
