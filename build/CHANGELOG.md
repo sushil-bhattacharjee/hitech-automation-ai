@@ -1,3 +1,13 @@
+## hitech_automation_ai.1.75.0 — 2026-12-05
+
+- **NetBox on the lab workstation** (image student-golden-v34: NetBox 4.7 on port 9400 on every workstation):
+  the public site may reach the user's **own** lab workstation on 9400 — **CCIE and CCNP** (the portal's new
+  `netbox` field; the web terminal stays CCNP only) — and the **netbox-env** environment's `netbox` follows it
+  (`http://<workstation>:9400`;
+  empty when the lab stops). Only an empty value or a workstation-NetBox address is changed — a NetBox of your own
+  elsewhere stays — and the **token is never touched** (make it in the NetBox GUI → API Tokens, paste it once).
+  Needs the orchestrator's `ws-<id>-netbox` rule and the portal's `netbox` field (both 5 Dec) — until then no answer.
+
 ## hitech_automation_ai.1.74.6 — 2026-12-02
 
 - YANG › NETCONF-YANG: the **🔎 find** box (with **exact**, the match list and ‹ Prev / Next ›) is there too, above the
