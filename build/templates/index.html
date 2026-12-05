@@ -1271,6 +1271,13 @@ pre.result-pane.pane-expanded { height: auto !important; }
                 <button id="rc-jq-apply" class="small" style="background:#2563eb; color:#fff; border-color:#2563eb;">Apply</button>
                 <button id="rc-jq-clear" class="small" title="Show the raw response again">Raw</button>
               </div>
+              <!-- 1.75.1: the filter's result saved into the active Environment (a login's token, an id ...) -->
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px;">
+                <span style="font-size:12px; color:#0369a1; font-weight:600;"
+                      title="After every successful (2xx) Send, the jq result above is saved into this variable of the active Environment. Saved with the request.">⤷ save result to Environment variable</span>
+                <input id="rc-jq-savevar" placeholder="e.g. token" style="width:160px; font-family:monospace; font-size:12px;">
+                <span style="font-size:11px; color:#64748b;">empty = don't save</span>
+              </div>
               <pre id="rc-jq-out" class="result-pane" data-pane-kind="text" style="display:none; background:#0f172a; color:#a7f3d0; padding:10px; max-height:400px; overflow:auto; font-size:11px; margin-top:6px;"></pre>
               <div id="rc-jq-msg" style="font-size:11px; color:#64748b; margin-top:4px;"></div>
             </div>
@@ -5595,6 +5602,11 @@ function initV18RestconfHttpsPane() {
         setResult(bodyEl, pretty, kind);   // v1.19.0: colorful JSON or XML
         setResult(headersEl, JSON.stringify(data.headers, null, 2), false);
         if (typeof rcSetJqSource === 'function') rcSetJqSource(data.body || '', looksJson);   // v1.18.0 issue-2
+        // 1.75.1: a jq filter with "save result to Environment variable" runs by itself after a 2xx
+        if (looksJson && data.status_code >= 200 && data.status_code < 300 &&
+            ((document.getElementById('rc-jq-filter') || {}).value || '').trim() &&
+            ((document.getElementById('rc-jq-savevar') || {}).value || '').trim() &&
+            typeof window.rcJqAutoSave === 'function') window.rcJqAutoSave();
         const _a = (typeof rcGet === 'function') ? rcGet(RC_ACTIVE) : null;
         if (_a) _a.exportCode = data.export || null;
         rcRenderExport();
@@ -6428,6 +6440,7 @@ function rcBuildNodePayload(name) {
     jq_expr:   (document.getElementById('rc-jq-filter') || {}).value || '',
     jq_raw:    !!(document.getElementById('rc-jq-raw') || {}).checked,
     jq_engine: (document.getElementById('rc-jq-engine') || {}).value || 'browser',
+    save_var:  ((document.getElementById('rc-jq-savevar') || {}).value || '').trim(),   // 1.75.1
   };
   return req;
 }
@@ -6440,6 +6453,8 @@ function rcRestoreJqFilter(req) {
   if (expr) expr.value = f.jq_expr || '';
   if (raw) raw.checked = !!f.jq_raw;
   if (eng && f.jq_engine) eng.value = f.jq_engine;
+  const sv = document.getElementById('rc-jq-savevar');   // 1.75.1
+  if (sv) sv.value = f.save_var || '';
 }
 function rcNodeKind(node) {
   const r = node && node.request;
@@ -8017,10 +8032,11 @@ function initV18JqFilter() {
     return data.output;
   }
 
-  async function apply() {
+  async function apply(opts) {
     const filter = (filterEl.value || '').trim();
     if (!filter) { msg.textContent = 'enter a jq filter'; return; }
     if (!RC_LAST_RESPONSE_TEXT) { msg.textContent = 'no response to filter yet'; return; }
+    const saveVar = ((document.getElementById('rc-jq-savevar') || {}).value || '').trim();
     const engine = engineEl.value;
     const raw = rawEl.checked;
     msg.textContent = `filtering (${engine})…`;
@@ -8031,6 +8047,12 @@ function initV18JqFilter() {
       out.style.display = 'block';
       out.textContent = (result === '' || result == null) ? '(empty result)' : String(result).replace(/\n$/, '');
       msg.textContent = `✓ ${engine} jq`;
+      // 1.75.1: save the result into the active Environment, after a successful Send (or Apply)
+      if (saveVar && (!opts || opts.save)) {
+        let val = String(result == null ? '' : result).replace(/\n$/, '').trim();
+        if (/^"[^"]*"$/.test(val)) val = val.slice(1, -1);          // a JSON string without -r
+        await rcSaveEnvVar(saveVar, val, msg, engine);
+      }
     } catch (e) {
       out.style.display = 'block';
       out.textContent = '';
@@ -8038,11 +8060,29 @@ function initV18JqFilter() {
     }
   }
 
-  document.getElementById('rc-jq-apply').addEventListener('click', apply);
+  document.getElementById('rc-jq-apply').addEventListener('click', () => apply());
+  window.rcJqAutoSave = () => apply({ save: true });   // 1.75.1: called after a successful Send
   filterEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
   document.getElementById('rc-jq-clear').addEventListener('click', () => {
     out.style.display = 'none'; out.textContent = ''; msg.textContent = '';
   });
+}
+
+// 1.75.1: one variable of the active Environment set (e.g. token from a login reply) and saved.
+async function rcSaveEnvVar(key, val, msgEl, engine) {
+  const env = (document.getElementById('rc-env-sel') || {}).value;
+  if (!env) { msgEl.textContent = `✓ ${engine} jq — not saved: choose an Environment first`; return; }
+  if (!val || val === 'null') { msgEl.textContent = `✓ ${engine} jq — not saved: the result is empty`; return; }
+  const data = await rcStoreApi('/api/rc-env?name=' + encodeURIComponent(env));
+  const nv = Object.assign({}, data.vars || {});
+  nv[key] = val;
+  await rcStoreApi('/api/rc-env-save', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: env, vars: nv }) });
+  RC_ENV_VARS = nv;
+  rcEnvHint();
+  const ed = document.getElementById('rc-env-editor'), ta = document.getElementById('rc-env-vars');
+  if (ed && ta && ed.style.display === 'block') ta.value = Object.entries(nv).map(([k, x]) => `${k} = ${x}`).join('\n');
+  msgEl.textContent = {% raw %}`✓ ${engine} jq — saved into ${env}: {{${key}}}`{% endraw %};
 }
 
 // Called by the https-restconf send handler to enable/seed the jq bar.

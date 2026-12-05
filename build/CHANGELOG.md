@@ -1,3 +1,11 @@
+## hitech_automation_ai.1.75.1 — 2026-12-05
+
+- RESTCONF › https-restconf › Response › jq filter: new **⤷ save result to Environment variable** box. After every
+  successful (2xx) Send, the jq result is saved into that variable of the active Environment (saved with the
+  request). Example, NetBox: `POST {{netbox}}/api/users/tokens/provision/` with
+  `{"username": "{{username}}", "password": "{{password}}"}`, jq `.token`, save to `token` — every NetBox call
+  after it uses `{{token}}`. Works for any login reply (an id, a token, a cookie).
+
 ## hitech_automation_ai.1.75.0 — 2026-12-05
 
 - **NetBox on the lab workstation** (image student-golden-v34: NetBox 4.7 on port 9400 on every workstation):
