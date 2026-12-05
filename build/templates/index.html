@@ -5609,12 +5609,14 @@ function initV18RestconfHttpsPane() {
             typeof window.rcJqAutoSave === 'function') window.rcJqAutoSave();
         const _a = (typeof rcGet === 'function') ? rcGet(RC_ACTIVE) : null;
         if (_a) _a.exportCode = data.export || null;
+        if (_a) _a.respRaw = data.body || '';   // 1.75.2: kept per tab for the jq filter
         rcRenderExport();
       } else {
         statusEl.style.color = '#dc2626';
         statusEl.textContent = 'Failed: ' + (data.error || 'unknown') + ' (' + data.elapsed_ms + 'ms)';
         bodyEl.textContent = '';
         if (typeof rcSetJqSource === 'function') rcSetJqSource('', false);
+        { const _a = (typeof rcGet === 'function') ? rcGet(RC_ACTIVE) : null; if (_a) _a.respRaw = ''; }
       }
     } catch (e) {
       statusEl.style.color = '#dc2626';
@@ -5727,6 +5729,13 @@ function rcLoadRequest(req) {
     b.textContent = '(send a request)';
     h.textContent = '(none)';
   }
+  // 1.75.2: the jq filter works on THIS tab's reply (it used the last reply received, from any tab)
+  if (typeof rcSetJqSource === 'function') {
+    const raw = (req.resp && req.respRaw) || '';
+    let isJson = false;
+    try { if (raw) { JSON.parse(raw); isJson = true; } } catch (e) {}
+    rcSetJqSource(raw, isJson);
+  }
   if (typeof rcRenderExport === 'function') rcRenderExport();
 }
 function rcRenderTabs() {
@@ -5754,7 +5763,7 @@ function rcPersist() {
   try {
     localStorage.setItem(RC_LS, JSON.stringify({
       active: RC_ACTIVE,
-      reqs: RC_REQUESTS.map(r => { const { resp, exportCode, ...rest } = r; return rest; }),
+      reqs: RC_REQUESTS.map(r => { const { resp, exportCode, respRaw, ...rest } = r; return rest; }),
     }));
   } catch (e) {}
 }

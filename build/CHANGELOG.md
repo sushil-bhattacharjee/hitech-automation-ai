@@ -1,3 +1,10 @@
+## hitech_automation_ai.1.75.2 — 2026-12-05
+
+- RESTCONF › https-restconf: the **jq filter** (Apply, and "save result to Environment variable") works on the reply
+  of the **tab you are looking at**. It used the last reply received from any tab, so going back to a "Create token"
+  tab and pressing Apply filtered another tab's reply (seen 5 Dec: `nbt_.` saved as the NetBox token).
+- NetBox v2 tokens (NetBox 4.5+): the login value is `nbt_<key>.<token>` — jq `"nbt_" + .key + "." + .token` with -r.
+
 ## hitech_automation_ai.1.75.1 — 2026-12-05
 
 - RESTCONF › https-restconf › Response › jq filter: new **⤷ save result to Environment variable** box. After every
