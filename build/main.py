@@ -101,7 +101,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.75.2"
+APP_VERSION = "hitech_automation_ai.1.78.0"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -1103,6 +1103,35 @@ async def _do_chat(
 
     Used by both /api/chat (single model) and /api/chat-compare (two models).
     """
+    provider_msgs, rag_meta = await _build_chat_messages(messages, use_rag, context)
+
+    # Resolve provider + call
+    provider = _resolve_provider(model)
+    try:
+        resp = await provider.chat(provider_msgs, model=model, max_tokens=max_tokens)
+    except ProviderError as e:
+        raise HTTPException(e.status_code, str(e))
+
+    return _chat_result(resp, rag_meta)
+
+
+def _chat_result(resp, rag_meta: dict) -> dict:
+    """The reply as the chat page shows it (shared by /api/chat and /api/chat-stream)."""
+    return {
+        "role": "assistant",
+        "content": resp.content,
+        "model": resp.model,
+        "provider": resp.provider,
+        "input_tokens": resp.input_tokens,
+        "output_tokens": resp.output_tokens,
+        "cost_usd": resp.cost_usd,
+        "eval_duration_ms": resp.eval_duration_ms,
+        "rag": rag_meta,
+    }
+
+
+async def _build_chat_messages(messages: list["ChatMessage"], use_rag: bool, context: Optional[str]):
+    """System prompt + RAG chunks + attached context + the conversation (1.76.0: shared by both chat calls)."""
     if not messages:
         raise HTTPException(400, "messages cannot be empty")
 
@@ -1137,25 +1166,7 @@ async def _do_chat(
     # Then the actual conversation history
     for m in messages:
         provider_msgs.append(ProviderChatMessage(role=m.role, content=m.content))
-
-    # Resolve provider + call
-    provider = _resolve_provider(model)
-    try:
-        resp = await provider.chat(provider_msgs, model=model, max_tokens=max_tokens)
-    except ProviderError as e:
-        raise HTTPException(e.status_code, str(e))
-
-    return {
-        "role": "assistant",
-        "content": resp.content,
-        "model": resp.model,
-        "provider": resp.provider,
-        "input_tokens": resp.input_tokens,
-        "output_tokens": resp.output_tokens,
-        "cost_usd": resp.cost_usd,
-        "eval_duration_ms": resp.eval_duration_ms,
-        "rag": rag_meta,
-    }
+    return provider_msgs, rag_meta
 
 
 @app.post("/api/chat")
@@ -1170,6 +1181,42 @@ async def api_chat(req: ChatRequest):
         context=req.context,
         max_tokens=req.max_tokens,
     )
+
+
+@app.post("/api/chat-stream")
+async def api_chat_stream(req: ChatRequest):
+    """1.76.0: /api/chat, streamed as NDJSON lines so the page shows the text word by word with a live
+    tokens/s. Lines: {"type":"start","rag":…} · {"type":"delta","text":…} … ·
+    {"type":"done", …the /api/chat reply…, "tokens_per_sec", "first_token_ms"} or {"type":"error","error":…}."""
+    from fastapi.responses import StreamingResponse
+    set_runtime_num_ctx(req.num_ctx)
+    model = req.model or OLLAMA_MODEL
+    provider_msgs, rag_meta = await _build_chat_messages(req.messages, req.use_rag, req.context)
+    provider = _resolve_provider(model)
+
+    async def lines():
+        yield json.dumps({"type": "start", "model": model, "rag": rag_meta}) + "\n"
+        try:
+            async for ev in provider.chat_stream(provider_msgs, model=model, max_tokens=req.max_tokens):
+                if ev["type"] == "delta":
+                    yield json.dumps({"type": "delta", "text": ev["text"]}) + "\n"
+                elif ev["type"] == "done":
+                    resp = ev["response"]
+                    out = _chat_result(resp, rag_meta)
+                    gen_ms = (resp.extra or {}).get("gen_ms")
+                    out["first_token_ms"] = (resp.extra or {}).get("first_token_ms")
+                    out["tokens_per_sec"] = (round(resp.output_tokens / (gen_ms / 1000.0), 1)
+                                             if resp.output_tokens and gen_ms and gen_ms > 0 else None)
+                    out["type"] = "done"
+                    yield json.dumps(out) + "\n"
+        except ProviderError as e:
+            yield json.dumps({"type": "error", "error": str(e), "status": e.status_code}) + "\n"
+        except Exception as e:                      # never a half-finished line: always say what went wrong
+            log.exception("chat stream failed")
+            yield json.dumps({"type": "error", "error": f"{type(e).__name__}: {e}", "status": 500}) + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 @app.post("/api/chat-compare")
@@ -1369,6 +1416,37 @@ async def api_reload_devices():
         "count": len(devs),
         "inventory_path": str(_inventory.INVENTORY_FILE),
     }
+
+
+# 1.78.0: Connect VPN (Cisco DevNet sandbox, AnyConnect) — tools/vpn.py. One VPN per worker (= per user).
+from tools import vpn as _vpn
+
+
+class VpnConnect(BaseModel):
+    server: str
+    username: str
+    password: str
+    group: Optional[str] = ""
+    servercert: Optional[str] = ""
+
+
+@app.get("/api/vpn")
+async def api_vpn_status():
+    return _vpn.status()
+
+
+@app.post("/api/vpn/connect")
+async def api_vpn_connect(req: VpnConnect):
+    import asyncio as _aio
+    _audit.log_event("vpn_connect", server=req.server[:120], user=req.username[:60])   # never the password
+    return await _aio.get_running_loop().run_in_executor(
+        None, lambda: _vpn.connect(req.server, req.username, req.password, req.group or "", req.servercert or ""))
+
+
+@app.post("/api/vpn/disconnect")
+async def api_vpn_disconnect():
+    _audit.log_event("vpn_disconnect")
+    return _vpn.disconnect()
 
 
 # v1.7.0: device CRUD from the Manage Devices GUI panel.
@@ -1955,7 +2033,10 @@ async def api_restconf_execute(req: RestconfExecuteRequest):
         import asyncio as _aio
         import shlex as _shlex
         cmd = ["curl", "-sk", "-i", "-X", req.method, final_uri]
-        if _pg.PUBLIC_MODE:
+        _via = _vpn.proxy_for_url(final_uri)                 # 1.78.0: through the user's Connect VPN
+        if _via:
+            cmd[1:1] = ["--proto", "=http,https", "--max-redirs", "0", "--proxy", _via, "--noproxy", ""]
+        elif _pg.PUBLIC_MODE:
             try:
                 _h, _p, _ip = _pg.check_url(final_uri)
             except _pg.BlockedAddress as e:
@@ -1991,7 +2072,8 @@ async def api_restconf_execute(req: RestconfExecuteRequest):
 
     t0 = time.monotonic()
     try:
-        async with httpx.AsyncClient(verify=req.verify_tls, timeout=30.0) as client:
+        async with httpx.AsyncClient(verify=req.verify_tls, timeout=30.0,
+                                     **_vpn.httpx_kwargs(final_uri)) as client:
             r = await client.request(
                 req.method, final_uri,
                 headers=headers_out,
@@ -2253,6 +2335,13 @@ async def api_curl_execute(req: CurlExecuteRequest):
     for _k, _v in (req.env_vars or {}).items():
         if _k:
             _merged_env[str(_k)] = str(_v)
+    # 1.78.0: Connect VPN — when every URL in the paste is a VPN address, curl goes through it
+    _urls = _re.findall(r"https?://[^\s'\"]+", _re.sub(r"\$\{?(\w+)\}?",
+                        lambda m: _merged_env.get(m.group(1), ""), cmd_text))
+    _vias = {_vpn.proxy_for_url(u) for u in _urls}
+    if _urls and len(_vias) == 1 and None not in _vias:
+        _merged_env["ALL_PROXY"] = _merged_env["all_proxy"] = _vias.pop()
+        _merged_env.pop("NO_PROXY", None); _merged_env.pop("no_proxy", None)
 
     t0 = time.monotonic()
     try:
@@ -3934,7 +4023,7 @@ async def api_restconf_proxy(req: RestconfProxyReq):
         return JSONResponse({"ok": False, "error": "only /restconf/... paths"}, status_code=400)
     url = f"https://{d.host}:{d.port_restconf}{path}"
     try:
-        if _pg.PUBLIC_MODE:
+        if _pg.PUBLIC_MODE and not _vpn.proxy_for_url(url):   # 1.78.0: a VPN address is in the sandbox
             _pg.check_url(url)
     except _pg.BlockedAddress as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=403)
@@ -3944,7 +4033,8 @@ async def api_restconf_proxy(req: RestconfProxyReq):
         h.setdefault("Content-Type", "application/yang-data+json")
     _audit.log_event("restconf_proxy", device=d.name, method=m, path=path[:200])
     try:
-        async with httpx.AsyncClient(verify=bool(d.restconf_verify_tls), timeout=60.0) as c:
+        async with httpx.AsyncClient(verify=bool(d.restconf_verify_tls), timeout=60.0,
+                                     **_vpn.httpx_kwargs(url)) as c:
             r = await c.request(m, url, headers=h, auth=(d.username, d.password),
                                 content=req.body.encode() if req.body is not None else None)
     except httpx.RequestError as e:

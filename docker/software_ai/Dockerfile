@@ -21,7 +21,7 @@ ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
 # curl       : the RESTCONF "curl" run mode
 # openssl    : v1.49.0 Certificates (CA, CSR, signing, verify, PKCS#12)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        git openssh-client iputils-ping curl openssl \
+        git openssh-client iputils-ping curl openssl openconnect ocproxy \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

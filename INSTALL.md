@@ -31,6 +31,23 @@ cd ~/hitech-automation-ai
 mkdir -p ~/.hitech_automation_ai
 ```
 
+Make this folder **as yourself, never with `sudo`**. If it already exists, check it is yours (third column =
+your user name, not `root`):
+
+```bash
+ls -ld ~/.hitech_automation_ai
+```
+
+If it says `root`, give it back (otherwise you cannot open or edit devices.yaml: `EACCES: permission denied`):
+
+```bash
+sudo chown -R $USER:$USER ~/.hitech_automation_ai
+```
+
+Open the inventory with an editor, for example `code ~/.hitech_automation_ai/devices.yaml` or
+`nano ~/.hitech_automation_ai/devices.yaml`. Typing the path on its own tries to *run* the file and answers
+`Permission denied`.
+
 Create the device inventory now or later — the app starts fine without it:
 `~/.hitech_automation_ai/devices.yaml`. **One format only** (flat *or* pyATS
 testbed — the loader auto-detects; they cannot be mixed in one file). See
@@ -49,8 +66,67 @@ devices:
     default: true          # exactly ONE device may be default
 ```
 
-Edits to this file never need an app restart — click ↻ Reload in the
-Devices panel.
+Edits to this file never need an app restart: save it, then refresh the browser (or click ↻ Reload in the
+Devices panel). Under Docker too: the container reads the file straight from `~/.hitech_automation_ai`.
+Exceptions: `secrets.yaml` is re-read only by ↻ Reload; passwords given as environment variables
+(`env_file:` / `EnvironmentFile=`) need `docker compose restart` or `systemctl --user restart hitech_automation_ai`.
+
+### 1.1 Or add devices in the browser (no editing)
+
+The app can write `devices.yaml` for you:
+
+1. Open the app (`http://localhost:7071`) and click **🖧 Devices**, the first item in the left menu
+   (since 1.77.0; the same list is also in **Chat with AI**, under the status line).
+2. Click **+ Add** and fill in the form:
+
+| Field | What to put |
+|---|---|
+| Name | a short name you will pick later, e.g. `cat8Kv71` (unique) |
+| Host | the device's IP, e.g. `192.168.89.71` (or `$env:VAR`) |
+| Username | the device login, e.g. `expert` |
+| Password | plain text, or `$secret:NAME` (from secrets.yaml) or `$env:NAME` |
+| Device type | `cisco-iosxe`, `cisco-nxos`, … |
+| NETCONF / SSH / RESTCONF port | 830 / 22 / 443 unless your device uses others |
+| read_only | **true** = the app only reads from it; set **false** to let it push configuration |
+| default | **true** for the device chosen first (only one) |
+
+3. **Save**. The device appears in the Devices list (✎ edits it, ✕ removes it) and in every **select device**
+   list; refresh the page if a list was already open.
+
+What the form saves goes into the same `~/.hitech_automation_ai/devices.yaml`, so both ways can be mixed.
+If **+ Add** fails with a permission error, the folder belongs to root: see the `chown` line above.
+
+### 1.2 The device list is empty? Check what the app sees
+
+```bash
+cat ~/.hitech_automation_ai/devices.yaml          # must have an active `devices:` list, not only # comments
+curl -s localhost:7071/api/devices                 # what the app loaded (or the reason it could not)
+```
+
+Under Docker, also check the container reads **your** folder (not /root):
+
+```bash
+docker inspect hitech_automation_ai --format '{{range .Mounts}}{{.Source}}{{"\n"}}{{end}}'
+# must print /home/<you>/.hitech_automation_ai
+```
+
+If it prints `/root/...`, start it again without sudo: `cd ~/hitech-automation-ai/docker && docker compose down && docker compose up -d`.
+YAML spacing matters: two spaces before `- name:`, four before the other keys.
+
+### 1.3 Connect VPN — a Cisco DevNet reservable sandbox (1.78.0)
+
+Reserve a sandbox at developer.cisco.com (up to 8 hours). The reservation e-mail gives a **VPN server**
+(`devnetsandbox-…-reservation.cisco.com:<port>`), a **username** and a **password**.
+
+1. Left menu → **🔒 VPN**: fill in Server, Username, Password → **Connect**. The dot in the menu turns green.
+2. **🖧 Devices** → **+ Add** each sandbox device with its address from the e-mail (e.g. `10.10.20.48`) and its login.
+3. RESTCONF requests to those addresses now go through your VPN. **Disconnect** when you are done.
+
+It uses `openconnect` and `ocproxy` (in the Docker image since 1.78.0). With Method A install them once:
+`sudo apt install openconnect ocproxy`. No root rights, no extra `docker run` options: the VPN is not a network
+interface, only the app's own requests use it. The password is used to connect and is never saved.
+If the page says the server's certificate is not trusted, copy the `pin-sha256:…` from **VPN log** into
+**Server certificate** (only for a server you trust).
 
 ---
 
@@ -167,9 +243,20 @@ sudo apt install docker.io docker-compose-v2
 sudo usermod -aG docker $USER
 ```
 
-Then **log out and back in** (a new terminal tab is not enough; `newgrp
-docker` works for the current shell only). Verify: `docker ps` must print an
-empty table with no permission error.
+`usermod` adds you to the `docker` group, but Linux reads your groups only when you log in, so the
+terminal you are in still answers `permission denied ... docker.sock`. Two ways to make it active:
+
+- **Now, in this terminal only:** `newgrp docker` (starts a shell that has the group).
+- **For good:** log out and back in. On **WSL**, in Windows PowerShell: `wsl --shutdown`, then open Ubuntu again.
+
+Verify (must print an empty table, no permission error):
+
+```bash
+docker ps
+```
+
+**Docker Desktop on Windows** instead of docker.io in Ubuntu: Docker Desktop → Settings → Resources →
+**WSL integration** → turn on your Ubuntu → Apply & restart. Then `docker ps` in Ubuntu.
 
 ### 3.1a Company network that inspects HTTPS (Netskope, Zscaler …)
 
@@ -253,7 +340,10 @@ rm -rf ~/.hitech_automation_ai                   # ONLY if you want state gone t
 | `venv ... ensurepip is not available` | `sudo apt install python3.12-venv`, then `rm -rf .softai` and recreate (or use uv) |
 | apt install 404 Not Found | stale package index → `sudo apt update`, retry |
 | `usermod: group 'docker' does not exist` | docker.io install failed earlier — fix apt, reinstall, re-run usermod |
-| `permission denied ... docker.sock` | group not active in this session → `newgrp docker` now, full logout/login for good |
+| `permission denied ... docker.sock` | not in the `docker` group yet, or not active in this session → `sudo usermod -aG docker $USER`, then `newgrp docker` now; for good: log out/in (WSL: `wsl --shutdown` in PowerShell) — §3.1 |
+| `EACCES: permission denied, open '…/.hitech_automation_ai/devices.yaml'` (VS Code) or `Permission denied` editing it | the folder is owned by root (made with sudo, or by a container) → `sudo chown -R $USER:$USER ~/.hitech_automation_ai` — §1 |
+| `bash: …/devices.yaml: Permission denied` after typing the path | the path alone tries to run the file → open it: `code ~/.hitech_automation_ai/devices.yaml` |
+| **select device** list empty | no active entries in devices.yaml, or a YAML spacing error → §1.2 (`cat` the file, `curl -s localhost:7071/api/devices`), or add devices in the browser (§1.1) |
 | Devices panel empty | devices.yaml in the wrong place — must be `~/.hitech_automation_ai/devices.yaml` (leading dot, underscores), NOT the repo dir; then ↻ Reload |
 | Devices empty under Docker despite correct file | container created with sudo → mount Source is /root/... → `docker compose down && docker compose up -d` without sudo |
 | devices.yaml rejected / odd behavior | mixed flat + pyATS formats, duplicate `name:` values, or multiple `default: true` — one format, unique names, one default |

@@ -114,6 +114,84 @@ class OllamaProvider(ChatProvider):
             for t in tools
         ]
 
+    async def chat_stream(
+        self,
+        messages: list[ChatMessage],
+        model: str,
+        max_tokens: int = 2048,
+        temperature: float = 0.2,
+    ):
+        """1.76.0: the same call as chat() (no tools) with "stream": true — Ollama sends one JSON line per
+        piece, and its last line ("done": true) carries the exact counts and eval_duration (ns)."""
+        est_input = _estimate_tokens(messages)
+        payload = {
+            "model": model,
+            "messages": [self._to_ollama_message(m) for m in messages],
+            "stream": True,
+            "options": {"temperature": temperature, "num_predict": max_tokens},
+        }
+        if _RUNTIME_NUM_CTX > 0:
+            payload["options"]["num_ctx"] = _RUNTIME_NUM_CTX
+
+        t0 = time.time()
+        t_first = None
+        parts: list[str] = []
+        last: dict = {}
+        try:
+            async with httpx.AsyncClient(timeout=600.0) as client:
+                async with client.stream("POST", f"{self.url}/api/chat", json=payload) as r:
+                    if r.status_code >= 400:
+                        raw = (await r.aread()).decode("utf-8", "replace")
+                        try:
+                            body = json.loads(raw).get("error", "")
+                        except ValueError:
+                            body = raw[:300]
+                        hint = f" — try: ollama pull {model}" if "not found" in body.lower() else ""
+                        raise ProviderError(f"Ollama returned {r.status_code}: {body}{hint}", status_code=502)
+                    async for line in r.aiter_lines():
+                        if not line.strip():
+                            continue
+                        try:
+                            data = json.loads(line)
+                        except ValueError:
+                            continue
+                        if data.get("error"):
+                            raise ProviderError(f"Ollama error: {data['error']}", status_code=502)
+                        piece = (data.get("message") or {}).get("content") or ""
+                        if piece:
+                            if t_first is None:
+                                t_first = time.time()
+                            parts.append(piece)
+                            yield {"type": "delta", "text": piece}
+                        if data.get("done"):
+                            last = data
+                            break
+        except httpx.ConnectError as e:
+            raise ProviderError(f"Cannot reach Ollama at {self.url} — is the server running? "
+                                f"Try: systemctl status ollama   ({e})", status_code=503)
+        except httpx.ReadTimeout:
+            raise ProviderError(f"Ollama timed out after 600s (estimated input: {est_input} tokens). "
+                                f"Try a smaller model or a shorter prompt.", status_code=504)
+        except httpx.RequestError as e:
+            raise ProviderError(f"Ollama request failed: {type(e).__name__}: {e}", status_code=502)
+
+        t_end = time.time()
+        eval_ns = last.get("eval_duration")       # Ollama's own generation time (exact tokens/s)
+        gen_ms = (eval_ns / 1e6) if eval_ns else (t_end - (t_first or t_end)) * 1000.0
+        yield {"type": "done", "response": ChatResponse(
+            content="".join(parts),
+            model=last.get("model", model),
+            provider=self.name,
+            input_tokens=last.get("prompt_eval_count"),
+            output_tokens=last.get("eval_count"),
+            cost_usd=None,
+            eval_duration_ms=(t_end - t0) * 1000.0,
+            stop_reason="end_turn",
+            extra={"estimated_input_tokens": est_input,
+                   "first_token_ms": ((t_first or t_end) - t0) * 1000.0,
+                   "gen_ms": gen_ms},
+        )}
+
     async def chat(
         self,
         messages: list[ChatMessage],

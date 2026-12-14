@@ -228,6 +228,65 @@ class AnthropicProvider(ChatProvider):
             stop_reason=response.stop_reason,
         )
 
+    async def chat_stream(
+        self,
+        messages: list[ChatMessage],
+        model: str,
+        max_tokens: int = 4096,
+        temperature: float = 0.2,
+    ):
+        """1.76.0: the same call as chat() (no tools), streamed: text pieces as Claude writes them."""
+        if not _ANTHROPIC_SDK_AVAILABLE:
+            raise ProviderError("anthropic SDK not installed. Run: pip install anthropic", status_code=500)
+        if not self.api_key:
+            raise ProviderError("ANTHROPIC_API_KEY is not set. Set it via direnv or systemd override.",
+                                status_code=401)
+        full_system, chat_msgs = self._to_anthropic_messages(messages)
+        if not chat_msgs:
+            raise ProviderError("No user messages to send.", status_code=400)
+        kwargs = dict(model=model, max_tokens=max_tokens, messages=chat_msgs)
+        if not any(model.startswith(prefix) for prefix in NO_TEMPERATURE_MODELS):
+            kwargs["temperature"] = temperature
+        if full_system:
+            kwargs["system"] = full_system
+
+        t0 = time.time()
+        t_first = None
+        try:
+            async with self._client.messages.stream(**kwargs) as stream:
+                async for text in stream.text_stream:
+                    if not text:
+                        continue
+                    if t_first is None:
+                        t_first = time.time()
+                    yield {"type": "delta", "text": text}
+                final = await stream.get_final_message()
+        except anthropic.AuthenticationError as e:
+            raise ProviderError(f"Claude API key rejected. Check ANTHROPIC_API_KEY. ({e.message})", status_code=401)
+        except anthropic.RateLimitError as e:
+            raise ProviderError(f"Claude API rate limit hit. Try a smaller model or wait. ({e.message})",
+                                status_code=429)
+        except anthropic.APIConnectionError as e:
+            raise ProviderError(f"Cannot reach Claude API. Check internet connectivity. ({e})", status_code=503)
+        except anthropic.APIError as e:
+            raise ProviderError(f"Claude API error: {e.message}", status_code=502)
+
+        t_end = time.time()
+        usage = final.usage
+        text = "".join(getattr(b, "text", "") for b in final.content if getattr(b, "type", None) == "text")
+        yield {"type": "done", "response": ChatResponse(
+            content=text,
+            model=final.model,
+            provider=self.name,
+            input_tokens=usage.input_tokens,
+            output_tokens=usage.output_tokens,
+            cost_usd=self.estimate_cost(model, usage.input_tokens, usage.output_tokens),
+            eval_duration_ms=(t_end - t0) * 1000.0,
+            stop_reason=final.stop_reason,
+            extra={"first_token_ms": ((t_first or t_end) - t0) * 1000.0,
+                   "gen_ms": (t_end - (t_first or t_end)) * 1000.0},
+        )}
+
     def estimate_cost(self, model: str, input_tokens: int, output_tokens: int) -> Optional[float]:
         for canonical, rates in PRICING.items():
             if model.startswith(canonical):

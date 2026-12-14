@@ -90,6 +90,26 @@ class ChatProvider(ABC):
         """
         ...
 
+    async def chat_stream(
+        self,
+        messages: list[ChatMessage],
+        model: str,
+        max_tokens: int = 4096,
+        temperature: float = 0.2,
+    ):
+        """1.76.0: the answer piece by piece, for the chat's live tokens/s.
+
+        Yields {"type": "delta", "text": "..."} while the model writes, then one
+        {"type": "done", "response": ChatResponse} with "first_token_ms" and "gen_ms" in
+        response.extra (time to the first piece, and from the first piece to the end).
+        No tools here: the agent keeps using chat(). Providers that cannot stream use this
+        default: the whole answer as one piece.
+        """
+        resp = await self.chat(messages, model=model, max_tokens=max_tokens, temperature=temperature)
+        if resp.content:
+            yield {"type": "delta", "text": resp.content}
+        yield {"type": "done", "response": resp}
+
     def estimate_cost(self, model: str, input_tokens: int, output_tokens: int) -> Optional[float]:
         """Override in providers with paid models. Return None for free."""
         return None

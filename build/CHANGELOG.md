@@ -1,3 +1,68 @@
+## hitech_automation_ai.1.78.0 — 2026-12-14
+
+- New menu item **Lab → 🔒 VPN** (Connect VPN) for a **Cisco DevNet reservable sandbox**: server, username, password
+  (from the reservation e-mail), optional group and server certificate pin; **Connect / Disconnect**, status with the
+  routes the VPN pushed, and the VPN log. A green dot in the menu while connected.
+- How: `openconnect` (AnyConnect) in user space with `ocproxy` (`--script-tun`): no tun0, no route change, no root,
+  no extra Docker options. Only the app's own requests to the VPN's addresses use it, through a SOCKS5 proxy on
+  127.0.0.1 that only this process knows. Addresses the VPN pushed (e.g. 10.10.20.0/24) go through it; with no pushed
+  routes, every private address. Everything else connects as before.
+- Through the VPN: RESTCONF (build a request, run as curl, pasted curl, YANG → RESTCONF). NETCONF / SSH come next.
+- Public site: one VPN per user (per worker); the VPN server must be a public address (checked, openconnect pinned to
+  it with --resolve); the VPN ends when the user's worker stops, also after a kill. The password goes to openconnect
+  on stdin only: never stored, logged or returned.
+- Docker images: + `openconnect ocproxy`; requirements: `httpx[socks]`. INSTALL.md §1.3.
+
+## hitech_automation_ai.1.77.0 — 2026-12-14
+
+- The menu is back in the sidebar: every page is shown at once (no ▾ drop-down), smaller, in two columns, with the
+  collections tree below it.
+- New first menu item **Lab → 🖧 Devices**: the device inventory (`devices.yaml`) with **+ Add**, edit, delete and
+  **↻ Reload**, with credentials. It is the same panel as in AI Chat's system bar, so the devices you add here appear
+  in every menu.
+
+## hitech_automation_ai.1.76.4 — 2026-12-14
+
+- RESTCONF **Export request → code**: a **+ jq filter** tick box, off by default. Off: the export is the plain
+  `curl -sk -i …` (status line, response headers, body), and the jq filter is left out. On: the response pane's jq
+  filter is added (`| jq -r '…'`), and a note explains that `-i` becomes `-D /dev/stderr`, because jq reads only
+  JSON: the headers go to the screen and only the body goes through the pipe. (Replaces 1.76.3's plain `| jq`.)
+
+## hitech_automation_ai.1.76.3 — 2026-12-14
+
+- RESTCONF **Export request → code** (curl) with a jq filter is now a plain `curl -sk -X GET … -u … | jq -r '…'`:
+  no `-i` and no `-D /dev/stderr`, so it reads like a normal curl + jq command. Without a jq filter it stays
+  `curl -sk -i …` (status and response headers, then the body).
+
+## hitech_automation_ai.1.76.2 — 2026-12-14
+
+- Every password box (RESTCONF **Auth**, SCP, PKI, Git tokens …) has a **👁 Show / 🙈 Hide** button, so you can check
+  what is in it, e.g. that it holds `{{password}}` from the environment.
+
+## hitech_automation_ai.1.76.1 — 2026-12-11
+
+- Configuration Management: a panel can no longer be wider than the window. A width saved by dragging its edge
+  (or saved while the left tree was closed) used to push **Send**, Duplicate and Import curl off the right side.
+
+## hitech_automation_ai.1.76.0 — 2026-12-06
+
+- AI Chat: the answer is **streamed** — the text appears word by word, with a live **⚡ ≈ N tokens/s** under it
+  while it is written (about 4 characters a token); when it ends, the footer shows the exact **⚡ tokens/s** (output
+  tokens ÷ time from the first word to the last; Ollama's own eval time for local models). Claude and Ollama, the
+  normal single-model chat; Agentic and Compare are unchanged. New `/api/chat-stream` (NDJSON); `/api/chat` stays,
+  and the page falls back to it on a server without the stream.
+- Public site: the gateway passes the chat stream on as it comes, and its Claude proxy now allows `stream` — it
+  reads the usage from the stream itself, so a streamed answer is counted and charged exactly like before; an answer
+  stopped part-way is charged for what was written. `/api/chat-stream` needs sign-in like the other AI calls.
+
+## hitech_automation_ai.1.75.3 — 2026-12-06
+
+- RESTCONF › https-restconf: a yellow **warning** when the **Auth** tab replaces an `Authorization` header typed in
+  **Headers** — the Auth tab (Basic, Bearer token or inventory device) always wins. Shown under Auth and with the
+  response, e.g. "⚠ Auth tab (Basic) replaces the Authorization header typed in Headers (Bearer {{token}}). To send
+  your own header, set Auth to None." (seen 5 Dec: Basic from a copied request hid `Bearer {{token}}`, NetBox said
+  "credentials were not provided"). Nothing changes in what is sent.
+
 ## hitech_automation_ai.1.75.2 — 2026-12-05
 
 - RESTCONF › https-restconf: the **jq filter** (Apply, and "save result to Environment variable") works on the reply

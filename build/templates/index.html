@@ -64,7 +64,7 @@
   body.theme-inverted [style*="background:white"], body.theme-inverted [style*="background: white"] { background: #0f172a !important; color: #e2e8f0; }
 
   /* v1.16.2: hold-and-drag resize handles on section panels (right / bottom / corner) */
-  .panel-resizable { position: relative; }
+  .panel-resizable { position: relative; max-width: 100%; box-sizing: border-box; }  /* never wider than the window, whatever width was saved */
   .panel-resizable.pr-manual { overflow: auto; }
   .pr-handle { position: absolute; z-index: 60; user-select: none; display: flex;
                align-items: center; justify-content: center; color: #2563eb;
@@ -755,6 +755,9 @@ header .app-sep{opacity:.45;font-weight:400}
   </div>
   <div class="v18-nav-items">
     <div class="v18-nav-links">
+    <div class="v18-nav-group">Lab</div>
+    <a href="#" class="v18-nav-item"        data-target="devices"  title="Your devices (devices.yaml): add, edit, delete, with credentials">🖧 Devices</a>
+    <a href="#" class="v18-nav-item"        data-target="vpn"      title="Connect VPN: a Cisco DevNet sandbox (AnyConnect)">🔒 VPN <span id="vpn-nav-dot" style="color:#64748b; font-size:10px;">●</span></a>
     <div class="v18-nav-group">Config Mgmt</div>
     <a href="#" class="v18-nav-item active" data-target="netconf"  title="Direct NETCONF transport">📡 NETCONF</a>
     <a href="#" class="v18-nav-item"        data-target="restconf" title="Direct RESTCONF transport">🌐 RESTCONF</a>
@@ -931,6 +934,16 @@ body.v18-nav-collapsed { --nav-w: 38px; }
   .v18-nav-group { padding: 7px 14px 2px; }
   .v18-nav-toggle { padding: 3px 10px; margin-bottom: 2px; }
 }
+/* 1.77.0: every menu item is shown in the sidebar again (no drop-down), compact, in two columns;
+   the collections tree keeps the space below it. */
+.v18-sidebar .v18-menu-btn { display:none !important; }
+.v18-sidebar .v18-nav-links { position:static !important; display:grid !important; grid-template-columns:1fr 1fr;
+  width:auto; min-width:0; max-height:none !important; overflow:visible; background:transparent; border:0;
+  box-shadow:none; padding:0 4px 4px; flex:0 0 auto; }
+.v18-sidebar .v18-nav-links .v18-nav-group { grid-column:1 / -1; padding:6px 10px 1px; font-size:9.5px; }
+.v18-sidebar .v18-nav-links .v18-nav-item { padding:3px 8px; font-size:12px; white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; border-radius:4px; }
+.v18-sidebar.collapsed .v18-nav-links { display:none !important; }
 /* Shift main content to make room for the single merged sidebar */
 body { margin-left: var(--nav-w); transition: margin-left 0.12s ease; }
 /* Content area sections */
@@ -1178,7 +1191,7 @@ pre.result-pane.pane-expanded { height: auto !important; }
               <option>GET</option><option>POST</option><option>PUT</option>
               <option>PATCH</option><option>DELETE</option><option>HEAD</option>
             </select>
-            <input id="rc-uri" type="text" style="flex:1; font-family:monospace;" placeholder="https://{% raw %}{{device_host}}{% endraw %}/restconf/data/...">
+            <input id="rc-uri" type="text" style="flex:1; min-width:0; font-family:monospace;" placeholder="https://{% raw %}{{device_host}}{% endraw %}/restconf/data/...">
             <button id="rc-send" class="small" style="background:#2563eb; color:white; border-color:#2563eb;">Send</button>
           </div>
 
@@ -1242,6 +1255,7 @@ pre.result-pane.pane-expanded { height: auto !important; }
               <select id="rc-auth-device" class="device-picker" style="width:100%;"></select>
               <p style="font-size:11px; color:#64748b;">Uses the device's username/password from devices.yaml. If URI starts with '/' or doesn't include 'http', the device base URL is prepended automatically.</p>
             </div>
+            <div id="rc-auth-clash-hint" class="rc-auth-clash" style="display:none; font-size:12px; margin-top:6px; padding:4px 8px; border-radius:4px; background:#fef3c7; color:#92400e; border:1px solid #f59e0b;"></div>
           </div>
           <div class="rc-subtab-pane" id="rc-pane-payload">
             <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
@@ -1254,6 +1268,7 @@ pre.result-pane.pane-expanded { height: auto !important; }
           </div>
           <div class="rc-subtab-pane" id="rc-pane-response">
             <div id="rc-resp-status" style="font-size:12px; margin-bottom:4px; color:#64748b;">No response yet.</div>
+            <div id="rc-auth-clash" class="rc-auth-clash" style="display:none; font-size:12px; margin-bottom:4px; padding:4px 8px; border-radius:4px; background:#fef3c7; color:#92400e; border:1px solid #f59e0b;"></div>
             <pre id="rc-resp-body" class="result-pane" data-pane-kind="text" style="background:#0f172a; color:#e2e8f0; padding:10px; height:400px; overflow:auto; font-size:11px;">(send a request)</pre>
 
             <!-- v1.18.0 (issue-2): jq filter over the received JSON -->
@@ -1295,9 +1310,11 @@ pre.result-pane.pane-expanded { height: auto !important; }
                 <button class="rc-export-tab small active" data-fmt="curl">curl</button>
                 <button class="rc-export-tab small" data-fmt="requests">python-requests</button>
                 <button class="rc-export-tab small" data-fmt="httpclient">python http.client</button>
+                <label style="font-size:12px; margin-left:8px;" title="Add the response pane's jq filter to the exported code"><input type="checkbox" id="rc-export-jq"> + jq filter</label>
                 <button class="small" id="rc-export-copy" style="margin-left:auto;">📋 Copy</button>
                 <button class="small" type="button" onclick="pmExportCurrent()" title="Download this request as a Postman v2.1 collection (.json); Bruno imports it too. Passwords and tokens become variables.">⤓ Postman / Bruno (.json)</button>
               </div>
+              <div id="rc-export-jq-note" style="display:none; font-size:12px; background:#fef3c7; color:#78350f; border:1px solid #f59e0b; border-radius:4px; padding:6px 8px; margin-bottom:6px;"></div>
               <pre id="rc-export-code" class="result-pane" data-pane-kind="text" style="background:#0f172a; color:#e2e8f0; padding:10px; max-height:340px; overflow:auto; font-size:11px;">Run a successful query to generate code.</pre>
             </div>
           </details>
@@ -1995,6 +2012,50 @@ out-octets = state/counters/out-octets</textarea>
       <span class="apix-state" id="apix-netbox-state">Pick the Environment that holds your NetBox (e.g. NetBox), then Load.</span>
     </div>
     <div class="apix-mount" id="apix-netbox-mount"></div>
+  </section></main>
+</section>
+
+<!-- 1.77.0: Devices — the inventory panel (devices.yaml) from AI Chat's system bar, moved here while this page is open -->
+<section id="v18-devices-section" class="v18-section">
+  <main><section class="panel">
+    <h2 style="margin-bottom:2px;">🖧 Devices</h2>
+    <p class="apix-intro">The devices every menu uses (NETCONF, RESTCONF, CLI, XPath, AI Chat …). <b>+ Add</b> a device
+      with its address and credentials, click a device to edit or delete it, <b>↻ Reload</b> after editing
+      <code>devices.yaml</code> by hand.</p>
+    <div id="devices-home"></div>
+  </section></main>
+</section>
+
+<!-- 1.78.0: Connect VPN — Cisco DevNet reservable sandbox (AnyConnect), tools/vpn.py -->
+<section id="v18-vpn-section" class="v18-section">
+  <main><section class="panel">
+    <h2 style="margin-bottom:2px;">🔒 Connect VPN</h2>
+    <p class="apix-intro">For a <b>Cisco DevNet reservable sandbox</b>: reserve it (up to 8 hours), then enter the VPN
+      details from the reservation e-mail. While connected, RESTCONF requests to the sandbox's addresses (e.g.
+      <code>10.10.20.48</code>) go through your VPN; add the sandbox devices in <b>🖧 Devices</b>. Your VPN is yours
+      only; it ends when you disconnect or when the software stops (on this site: after 15 minutes without this page
+      open). The password is used to connect and is never saved.</p>
+    <div id="vpn-state" style="margin:8px 0; padding:8px 10px; border-radius:6px; background:#f1f5f9; font-size:13px;">checking…</div>
+    <div id="vpn-form" style="display:grid; grid-template-columns:max-content minmax(0, 420px); gap:8px 10px; align-items:center; font-size:13px;">
+      <label for="vpn-server">Server</label>
+      <input id="vpn-server" type="text" placeholder="devnetsandbox-usw1-reservation.cisco.com:20123" autocomplete="off">
+      <label for="vpn-user">Username</label>
+      <input id="vpn-user" type="text" autocomplete="off">
+      <label for="vpn-pass">Password</label>
+      <input id="vpn-pass" type="password" autocomplete="new-password">
+      <label for="vpn-group">Group <span style="color:#64748b;">(optional)</span></label>
+      <input id="vpn-group" type="text" placeholder="only if the sandbox asks for one" autocomplete="off">
+      <label for="vpn-cert">Server certificate <span style="color:#64748b;">(optional)</span></label>
+      <input id="vpn-cert" type="text" placeholder="pin-sha256:… — only if the certificate is not trusted" autocomplete="off">
+    </div>
+    <div style="margin-top:10px; display:flex; gap:8px; align-items:center;">
+      <button id="vpn-connect" class="small" style="background:#2563eb; color:#fff; border-color:#2563eb;">Connect</button>
+      <button id="vpn-disconnect" class="small" style="display:none;">Disconnect</button>
+      <span id="vpn-msg" style="font-size:12px; color:#64748b;"></span>
+    </div>
+    <details style="margin-top:10px;"><summary style="cursor:pointer; font-size:12px; color:#2563eb;">VPN log</summary>
+      <pre id="vpn-log" style="font-size:11px; background:#0f172a; color:#e2e8f0; padding:8px; border-radius:4px; max-height:220px; overflow:auto; white-space:pre-wrap;">—</pre>
+    </details>
   </section></main>
 </section>
 
@@ -2787,8 +2848,9 @@ out-octets = state/counters/out-octets</textarea>
         <div id="sysbar-memory-detail" style="font-family:monospace; font-size:11px; color:#475569;">—</div>
       </div>
 
-      <!-- v1.5.0: Inventory / Manage Devices panel -->
-      <div style="margin-bottom:6px; padding-top:8px; border-top:1px solid var(--border);">
+      <!-- v1.5.0: Inventory / Manage Devices panel (1.77.0: moved into the Devices page while it is open) -->
+      <div id="devices-sysbar-slot"></div>
+      <div id="devices-block" style="margin-bottom:6px; padding-top:8px; border-top:1px solid var(--border);">
         <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
           <span style="font-weight:600; color:#0f172a;">📋 Devices</span>
           <span id="sysbar-devices-count" style="font-size:11px; color:#64748b;">—</span>
@@ -3473,6 +3535,67 @@ function formatCost(usd) {
   return `$${usd.toFixed(3)}`;
 }
 
+// 1.76.0: read /api/chat-stream (NDJSON) into a new AI bubble: the text as it comes, with a live
+// "≈ N tokens/s" (about 4 characters a token) under it; at the end the exact numbers in the footer.
+async function chatReadStream(r, thinking) {
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '', text = '', final = null, errMsg = null, tFirst = null, lastPaint = 0, bubble = null;
+  const paint = (done) => {
+    if (!bubble) {
+      thinking.remove();
+      appendMessage('assistant', '…');
+      bubble = document.getElementById('chat-history').lastElementChild.querySelector('.bubble');
+    }
+    let html = renderMarkdownToHTML(text || '…');
+    if (!done && tFirst !== null) {
+      const secs = (performance.now() - tFirst) / 1000;
+      const toks = Math.round(text.length / 4);
+      const tps = secs > 0.3 ? Math.round(toks / secs) : 0;
+      html += `<div class="chat-live-tps" style="font-size:12px; color:var(--muted); margin-top:6px;">` +
+              `⚡ ≈ ${tps || '…'} tokens/s · ≈ ${toks} tokens</div>`;
+    }
+    bubble.innerHTML = html;
+    const hist = document.getElementById('chat-history');
+    hist.scrollTop = hist.scrollHeight;
+  };
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line) continue;
+      let ev;
+      try { ev = JSON.parse(line); } catch (e) { continue; }
+      if (ev.type === 'delta') {
+        if (tFirst === null) tFirst = performance.now();
+        text += ev.text;
+      } else if (ev.type === 'done') {
+        final = ev;
+      } else if (ev.type === 'error') {
+        errMsg = ev.error || 'unknown error';
+      }
+    }
+    const now = performance.now();
+    if (text && now - lastPaint > 80) { lastPaint = now; paint(false); }
+  }
+  if (final) {
+    text = final.content || text;
+    CHAT_HISTORY.push({ role: 'assistant', content: text });
+    text = (text || '(empty response)') + buildResponseFooter(final);
+  } else if (errMsg) {
+    if (text) CHAT_HISTORY.push({ role: 'assistant', content: text });
+    text = (text ? text + '\n\n' : '') + `⚠️ Error: ${errMsg}`;
+  } else {
+    if (text) CHAT_HISTORY.push({ role: 'assistant', content: text });
+    text = (text ? text + '\n\n' : '') + '⚠️ The answer stopped before the end.';
+  }
+  paint(true);
+}
+
 function buildResponseFooter(data) {
   const parts = [];
   if (data.rag && data.rag.used) {
@@ -3485,6 +3608,7 @@ function buildResponseFooter(data) {
     let line = `🔢 tokens: ${tokens.join(' / ')}`;
     if (data.cost_usd != null) line += ` · 💰 ${formatCost(data.cost_usd)}`;
     if (data.eval_duration_ms != null) line += ` · ⏱ ${Math.round(data.eval_duration_ms)} ms`;
+    if (data.tokens_per_sec != null) line += ` · ⚡ ${data.tokens_per_sec} tokens/s`;   // 1.76.0
     if (data.model)    line += ` · 🤖 ${data.model}`;
     parts.push(line);
   } else if (data.model) {
@@ -3936,22 +4060,33 @@ async function sendChat() {
         max_tokens: getCurrentMaxTokens(),    // v1.7.0
         num_ctx: getCurrentNumCtx(),       // v1.10.0 (issue-5)
       };
-      const r = await fetch('/api/chat', {
+      // 1.76.0: streamed — the text appears word by word with a live tokens/s
+      let r = await fetch('/api/chat-stream', {
         ...fetchOpts,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      thinking.remove();
-      if (!r.ok) {
+      if (r.status === 404) {     // an older server without the stream: the one-piece answer as before
+        r = await fetch('/api/chat', {
+          ...fetchOpts, method: 'POST',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        });
+        thinking.remove();
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({ detail: r.statusText }));
+          appendMessage('assistant', `⚠️ Error: ${err.detail || r.statusText}`);
+        } else {
+          const data = await r.json();
+          CHAT_HISTORY.push({ role: 'assistant', content: data.content || '' });
+          appendMessage('assistant', (data.content || '(empty response)') + buildResponseFooter(data));
+        }
+      } else if (!r.ok || !r.body) {
+        thinking.remove();
         const err = await r.json().catch(() => ({ detail: r.statusText }));
-        appendMessage('assistant', `⚠️ Error: ${err.detail || r.statusText}`);
+        appendMessage('assistant', `⚠️ Error: ${err.detail || err.error || r.statusText}`);
       } else {
-        const data = await r.json();
-        let content = data.content || '(empty response)';
-        content += buildResponseFooter(data);
-        CHAT_HISTORY.push({ role: 'assistant', content: data.content || '' });
-        appendMessage('assistant', content);
+        await chatReadStream(r, thinking);
       }
     }
   } catch (e) {
@@ -4807,6 +4942,8 @@ function initV18Nav() {
     terraform: document.getElementById('v18-terraform-section'), // v1.53.0
     cmlapi:   document.getElementById('v18-cmlapi-section'),     // 1.72.0
     nbapi:    document.getElementById('v18-nbapi-section'),      // 1.72.0
+    devices:  document.getElementById('v18-devices-section'),    // 1.77.0
+    vpn:      document.getElementById('v18-vpn-section'),        // 1.78.0
   };
   const isTransport = (t) => Object.prototype.hasOwnProperty.call(panes, t);
   const valid = (t) => isTransport(t) || Object.prototype.hasOwnProperty.call(sections, t);
@@ -5052,6 +5189,41 @@ function addKvRow(tbodyId) {
   }
   tb.appendChild(tr);
 }
+// 1.75.3: the Auth tab sets the Authorization header on the server, so it replaces one typed in Headers
+// (seen 5 Dec: Basic from a copied request hid a Bearer token header; NetBox said "credentials were not provided").
+// Returns the warning text, or '' when there is no clash.
+function rcAuthClash() {
+  const typeEl = document.getElementById('rc-auth-type');
+  if (!typeEl) return '';
+  const hdrs = readKvRows('rc-headers-rows');
+  const key = Object.keys(hdrs).find(k => /^authorization$/i.test(k));
+  if (!key) return '';
+  const t = typeEl.value;
+  const val = id => ((document.getElementById(id) || {}).value || '').trim();
+  let label = '';
+  if (t === 'basic' && (val('rc-auth-user') || val('rc-auth-pass'))) label = 'Basic';
+  else if (t === 'bearer' && val('rc-auth-token')) label = 'Bearer token';
+  else if (t === 'inventory') label = 'inventory device, Basic';
+  if (!label) return '';
+  let typed = String(hdrs[key] || '').trim();
+  if (typed.length > 40) typed = typed.slice(0, 40) + '…';
+  return `⚠ Auth tab (${label}) replaces the Authorization header typed in Headers` +
+         (typed ? ` (${typed})` : '') + '. To send your own header, set Auth to None.';
+}
+function rcShowAuthClash() {
+  const msg = rcAuthClash();
+  document.querySelectorAll('.rc-auth-clash').forEach(el => {
+    el.textContent = msg;
+    el.style.display = msg ? '' : 'none';
+  });
+}
+document.addEventListener('input', e => {
+  if (e.target && e.target.closest && e.target.closest('#rc-headers-rows, #rc-pane-auth')) rcShowAuthClash();
+});
+document.addEventListener('change', e => {
+  if (e.target && e.target.closest && e.target.closest('#rc-headers-rows, #rc-pane-auth')) rcShowAuthClash();
+});
+
 function readKvRows(tbodyId) {
   const tb = document.getElementById(tbodyId);
   if (!tb) return {};
@@ -5542,6 +5714,7 @@ function initV18RestconfHttpsPane() {
     statusEl.textContent = 'Sending...';
     bodyEl.textContent = '';
     headersEl.textContent = '';
+    rcShowAuthClash();        // 1.75.3: say so when the Auth tab replaces a typed Authorization header
     // Switch to Response tab automatically
     document.querySelector('#rc-subtab-bar [data-target="response"]').click();
 
@@ -5715,6 +5888,7 @@ function rcLoadRequest(req) {
   if (dev) dev.value = req.authDevice || '';
   document.getElementById('rc-payload').value = req.payload || '';
   document.getElementById('rc-verify-tls').checked = !!req.verifyTls;
+  if (typeof rcShowAuthClash === 'function') rcShowAuthClash();   // 1.75.3: per tab
   const st = document.getElementById('rc-resp-status');
   const b  = document.getElementById('rc-resp-body');
   const h  = document.getElementById('rc-resp-headers');
@@ -6200,7 +6374,20 @@ function rcRenderExport() {
   let code = exp ? (exp[RC_EXPORT_FMT] || '(n/a)') : 'Run a successful query to generate code.';
   // v1.58.4: the jq filter of the response pane goes into the export too
   const jq = ((document.getElementById('rc-jq-filter') || {}).value || '').trim();
-  if (exp && jq) {
+  // v1.76.4: the jq filter goes in only when "+ jq filter" is ticked (default: plain curl -sk -i)
+  const withJq = !!(document.getElementById('rc-export-jq') || {}).checked;
+  const note = document.getElementById('rc-export-jq-note');
+  if (note) {
+    note.style.display = withJq ? 'block' : 'none';
+    note.innerHTML = !jq
+      ? 'ℹ️ Type a jq filter in the response pane (above) to add it here.'
+      : (RC_EXPORT_FMT === 'curl'
+        ? 'ℹ️ With jq, <code>-i</code> becomes <code>-D /dev/stderr</code>: jq reads only JSON, so the status line and '
+          + 'response headers (<code>HTTP/1.1 200 OK</code> …) are written to the screen (stderr) and only the body '
+          + 'goes through the pipe to jq. With <code>-i</code> jq would fail on the headers.'
+        : 'ℹ️ The jq filter is added as a comment at the end.');
+  }
+  if (exp && jq && withJq) {
     const raw = !!(document.getElementById('rc-jq-raw') || {}).checked;
     if (RC_EXPORT_FMT === 'curl') {
       // headers to stderr (-D /dev/stderr) instead of -i, so only the JSON body reaches jq
@@ -6215,7 +6402,7 @@ function rcRenderExport() {
 function initV18RestconfExport() {
   const tabs = document.querySelectorAll('.rc-export-tab');
   if (!tabs.length) return;
-  ['rc-jq-filter', 'rc-jq-raw'].forEach(id => { const el = document.getElementById(id);
+  ['rc-jq-filter', 'rc-jq-raw', 'rc-export-jq'].forEach(id => { const el = document.getElementById(id);
     if (el) { el.addEventListener('input', rcRenderExport); el.addEventListener('change', rcRenderExport); } });
   tabs.forEach(t => t.addEventListener('click', () => {
     RC_EXPORT_FMT = t.dataset.fmt;
@@ -13250,6 +13437,89 @@ function copyPlain(text, b) {
 </script>
 
 <script>
+/* 1.77.0: the Devices page shows the same inventory panel as AI Chat's system bar (one copy, moved) */
+(function () {
+  const item = document.querySelector('.v18-nav-item[data-target="devices"]');
+  const block = document.getElementById('devices-block'), home = document.getElementById('devices-home'),
+        slot = document.getElementById('devices-sysbar-slot');
+  if (!item || !block || !home || !slot) return;
+  const place = () => {
+    const on = item.classList.contains('active');
+    if (on && block.parentNode !== home) {
+      home.appendChild(block); block.style.borderTop = '0'; block.style.paddingTop = '0';
+      if (typeof sysbarRefresh === 'function') sysbarRefresh();
+    } else if (!on && block.parentNode !== slot.parentNode) {
+      slot.after(block); block.style.borderTop = '1px solid var(--border)'; block.style.paddingTop = '8px';
+    }
+  };
+  new MutationObserver(place).observe(item, { attributes: true, attributeFilter: ['class'] });
+  place();
+})();
+</script>
+<script>
+/* 1.78.0: Connect VPN page */
+(function () {
+  const $ = id => document.getElementById(id);
+  if (!$('v18-vpn-section')) return;
+  const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  let timer = null;
+  function show(st) {
+    const on = !!st.connected, starting = !!st.starting;
+    $('vpn-nav-dot').style.color = on ? '#16a34a' : (starting ? '#f59e0b' : '#64748b');
+    const box = $('vpn-state');
+    if (!st.available) {
+      box.style.background = '#fef3c7';
+      box.innerHTML = '⚠️ openconnect / ocproxy are not installed in this copy of the software.';
+    } else if (on) {
+      const mins = st.since ? Math.max(0, Math.round((Date.now() / 1000 - st.since) / 60)) : 0;
+      box.style.background = '#dcfce7';
+      box.innerHTML = '🟢 <b>Connected</b> to ' + esc(st.server) + ' as ' + esc(st.user)
+        + (st.address ? ' · your address <code>' + esc(st.address) + '</code>' : '') + ' · ' + mins + ' min'
+        + '<br>Through the VPN: ' + (st.routes.length ? st.routes.map(r => '<code>' + esc(r) + '</code>').join(' ')
+                                                   : esc(st.routes_note || 'private addresses'));
+    } else {
+      box.style.background = starting ? '#fef3c7' : '#f1f5f9';
+      box.innerHTML = starting ? '🟡 Connecting…' : '⚪ Not connected' + (st.error ? ' — <span style="color:#b91c1c;">' + esc(st.error) + '</span>' : '');
+    }
+    $('vpn-connect').style.display = on ? 'none' : '';
+    $('vpn-disconnect').style.display = on ? '' : 'none';
+    ['vpn-server', 'vpn-user', 'vpn-pass', 'vpn-group', 'vpn-cert'].forEach(i => { $(i).disabled = on || starting; });
+    if (on && st.server && !$('vpn-server').value) $('vpn-server').value = st.server;
+    if (on && st.user && !$('vpn-user').value) $('vpn-user').value = st.user;
+    $('vpn-log').textContent = (st.log || []).join('\n') || '—';
+  }
+  async function refresh() {
+    try { const r = await fetch('/api/vpn'); if (r.ok) show(await r.json()); } catch (e) {}
+  }
+  $('vpn-connect').addEventListener('click', async () => {
+    const body = { server: $('vpn-server').value.trim(), username: $('vpn-user').value.trim(),
+                   password: $('vpn-pass').value, group: $('vpn-group').value.trim(), servercert: $('vpn-cert').value.trim() };
+    if (!body.server || !body.username || !body.password) { $('vpn-msg').textContent = 'Server, username and password are needed.'; return; }
+    $('vpn-msg').textContent = 'Connecting… (up to 25 s)'; $('vpn-connect').disabled = true;
+    show({ available: true, starting: true, log: [] });
+    try {
+      const r = await fetch('/api/vpn/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const st = await r.json();
+      $('vpn-pass').value = '';
+      $('vpn-msg').textContent = st.connected ? 'Connected.' : (st.error || 'Not connected.');
+      show(st.available === undefined ? Object.assign({ available: true, log: [] }, st) : st);
+    } catch (e) { $('vpn-msg').textContent = 'Error: ' + e.message; }
+    $('vpn-connect').disabled = false;
+  });
+  $('vpn-disconnect').addEventListener('click', async () => {
+    $('vpn-msg').textContent = 'Disconnecting…';
+    try { const r = await fetch('/api/vpn/disconnect', { method: 'POST' }); show(await r.json()); $('vpn-msg').textContent = 'Disconnected.'; }
+    catch (e) { $('vpn-msg').textContent = 'Error: ' + e.message; }
+  });
+  const item = document.querySelector('.v18-nav-item[data-target="vpn"]');
+  new MutationObserver(() => {
+    clearInterval(timer);
+    if (item.classList.contains('active')) { refresh(); timer = setInterval(refresh, 5000); }
+  }).observe(item, { attributes: true, attributeFilter: ['class'] });
+  refresh(); setInterval(() => { if (!item.classList.contains('active')) refresh(); }, 60000);
+})();
+</script>
+<script>
 /* 1.67.0: menu drop-down next to ≡ */
 (function () {
   const side = document.getElementById('v18-sidebar'), btn = document.getElementById('v18-menu-btn');
@@ -13268,6 +13538,39 @@ function copyPlain(text, b) {
   new MutationObserver(label).observe(side.querySelector('.v18-nav-links'), { subtree: true, attributes: true, attributeFilter: ['class'] });
   label();
 })();
+</script>
+<script>
+// v1.76.2 (14 Dec 2026): a 👁 Show / Hide button beside every password box (RESTCONF Auth, SCP, PKI, Git tokens …),
+// also ones the page adds later. The value is never logged or sent anywhere by this; it only flips the box's type.
+(function () {
+  function addEye (inp) {
+    if (inp.dataset.eye) return
+    inp.dataset.eye = '1'
+    const wrap = document.createElement('span')
+    wrap.style.cssText = 'display:inline-flex;align-items:center;gap:4px;vertical-align:middle;' +
+      (inp.style.width ? 'width:' + inp.style.width + ';' : '')
+    if (inp.style.width) { inp.style.width = '100%' }
+    inp.style.flex = '1'; inp.style.minWidth = '0'
+    inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp)
+    const b = document.createElement('button')
+    b.type = 'button'; b.textContent = '👁'; b.title = 'Show password'
+    b.setAttribute('aria-label', 'Show password')
+    b.style.cssText = 'flex:none;padding:2px 7px;font-size:13px;line-height:1.4;cursor:pointer;border:1px solid #cbd5e1;border-radius:5px;background:transparent;'
+    b.addEventListener('click', () => {
+      const show = inp.type === 'password'
+      inp.type = show ? 'text' : 'password'
+      b.textContent = show ? '🙈' : '👁'
+      b.title = show ? 'Hide password' : 'Show password'; b.setAttribute('aria-label', b.title)
+    })
+    wrap.appendChild(b)
+  }
+  const scan = root => (root.querySelectorAll ? root.querySelectorAll('input[type="password"]') : []).forEach(addEye)
+  scan(document)
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
+    if (n.nodeType !== 1) return
+    if (n.matches && n.matches('input[type="password"]')) addEye(n); else scan(n)
+  }))).observe(document.body, { childList: true, subtree: true })
+})()
 </script>
 </body>
 </html>

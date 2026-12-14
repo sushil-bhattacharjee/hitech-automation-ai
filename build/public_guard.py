@@ -31,6 +31,8 @@ WORKER_KEY = os.environ.get("WORKER_KEY", "")
 # (root), readable by the worker, so a user cannot add to it.
 ALLOW_FILE = os.environ.get("ALLOW_FILE", "")
 _allow_cache: tuple[float, frozenset] = (-1.0, frozenset())
+# 1.78.0: the user's own Connect VPN proxy (127.0.0.1:<port>), set in this process by tools/vpn.py only
+LOCAL_ALLOW: set = set()
 
 
 def allowed_pairs() -> frozenset:
@@ -120,7 +122,7 @@ def _allowed(sock, address) -> None:
     except ValueError:                           # a name: resolve like connect would
         ips = [i[4][0] for i in socket.getaddrinfo(host, port, sock.family)]
     for ip in ips:
-        if _ip_is_public(ip) or (ip, int(port)) in allowed_pairs():
+        if _ip_is_public(ip) or (ip, int(port)) in allowed_pairs() or (ip, int(port)) in LOCAL_ALLOW:
             continue
         raise BlockedAddress(
             f"connection to {ip}:{port} refused — the public version only "

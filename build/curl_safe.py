@@ -24,6 +24,7 @@ import tempfile
 import time
 
 import public_guard as _pg
+from tools import vpn as _vpn
 
 # option -> takes a value?   (long and short forms)
 _FLAGS_NOARG = {
@@ -157,13 +158,20 @@ def build_argv(cmd: list[str], env: dict, hdr_file: str) -> list[str]:
     if not urls:
         raise Refused("no URL in the curl command")
     pins: list[str] = []
+    vias = {_vpn.proxy_for_url(u) for u in urls}            # 1.78.0: the user's Connect VPN
+    if len(vias) > 1:
+        raise Refused("one curl command cannot mix VPN and internet addresses — split it in two")
+    via = vias.pop() if vias else None
     for u in urls:
+        if via:
+            continue                                           # reached inside the sandbox, via the VPN only
         try:
             host, port, ip = _pg.check_url(u)
         except _pg.BlockedAddress as e:
             raise Refused(str(e))
         pins += ["--resolve", f"{host}:{port}:{'[' + ip + ']' if ':' in ip else ip}"]
-    return (["curl", "-q", "--globoff", "--proto", "=http,https", "--max-redirs", "0", "--noproxy", "*"] + pins
+    net = ["--proxy", via, "--noproxy", ""] if via else ["--noproxy", "*"]   # "" : NO_PROXY from the env does not apply
+    return (["curl", "-q", "--globoff", "--proto", "=http,https", "--max-redirs", "0"] + net + pins
             + out + ["-D", hdr_file, "--"] + urls)
 
 
