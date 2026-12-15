@@ -1,3 +1,14 @@
+## hitech_automation_ai.1.81.0 — 2026-12-15
+
+- YANG: live progress while a set is parsed (Explore load, RESTCONF/NETCONF-YANG, Validate):
+  "reading 120 / 883 files… (8s)" → "parsing 300 / 883: Cisco-IOS-XE-bgp (21s)" →
+  "checking references across 883 modules… (38s)". New endpoint `/api/yang/parse-progress`.
+- Faster on the public site's network storage: a set's files are read 16 at a time; the "has the set
+  changed" check is one look at the repository's module list instead of one per file; Git import
+  writes its files 16 at a time (the clone itself goes to a temporary folder first, as before).
+- Tip: a smaller set (e.g. Cisco-IOS-XE-native and what it needs) parses in seconds; ~880 modules
+  take about 40 s the first time, then the set is cached.
+
 ## hitech_automation_ai.1.80.1 — 2026-12-15
 
 - YANG Git import is much faster on the public site: each file is written once and the module list is

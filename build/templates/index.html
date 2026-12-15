@@ -9524,7 +9524,8 @@ function initV18Yang() {
     st.textContent = 'validating (first run parses the whole set — can take a while)…';
     box.innerHTML = '';
     try {
-      const d = await api('/api/yang/sets/validate', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name})});
+      const stopProg = yangParseProgress(name, m => { st.textContent = 'validating: ' + m; });
+      const d = await api('/api/yang/sets/validate', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name})}).finally(stopProg);
       const t = d.triage || {errors_total: 0, warnings_total: 0, benign_total: 0, blocking_total: 0, groups: []};
       st.textContent = `parsed ${d.parsed}/${d.requested} module(s) in ${d.elapsed_s}s`;
       // v1.34.2: verdict first, grouped findings second
@@ -9782,15 +9783,33 @@ function initV18Yang() {
   // <select>s, which are only populated when the Explore tab has been opened —
   // so loading from NETCONF-YANG silently did nothing while the status still
   // said "Tree loaded". Returns true on success.
+  // 1.81.0: live progress while the server parses a set (reading → parsing → checking)
+  function yangParseProgress(setName, show) {
+    const t0 = Date.now();
+    const id = setInterval(async () => {
+      const sec = Math.round((Date.now() - t0) / 1000) + 's';
+      try {
+        const r = await fetch('/api/yang/parse-progress?set=' + encodeURIComponent(setName));
+        const j = (await r.json()).job;
+        if (!j) { show(`loading set "${setName}"… (${sec})`); return; }
+        if (j.phase === 'reading') show(`reading ${j.done} / ${j.total} files… (${sec})`);
+        else if (j.phase === 'parsing') show(`parsing ${j.done} / ${j.total}: ${j.current} (${sec})`);
+        else show(`checking references across ${j.total} modules… (${sec})`);
+      } catch (e) {}
+    }, 1000);
+    return () => clearInterval(id);
+  }
+
   async function loadModuleTree(setName, file) {
     setName = setName || document.getElementById('yang-x-set').value;
     file = file || document.getElementById('yang-x-module').value;
     if (!setName || !file) { setStatus('Pick a set and a module first', true); return false; }
     const depth = parseInt(document.getElementById('yang-depth-sel').value || '0', 10);
     setStatus('Parsing set context (first load of a big set can take a while)…');
+    const stopProg = yangParseProgress(setName, m => setStatus(m));
     try {
       const d = await api('/api/yang/set-tree', {method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({set: setName, file, depth})});
+        body: JSON.stringify({set: setName, file, depth})}).finally(stopProg);
       renderTree(d.tree);
       setStatus(`Loaded: ${d.tree.module} @ ${d.tree.revision} — set context, ${d.elapsed_s}s` +
                 (d.errors ? `, ${d.errors} error(s)` : '') + (d.warnings ? `, ${d.warnings} warning(s)` : ''));

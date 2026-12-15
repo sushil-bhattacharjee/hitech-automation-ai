@@ -101,7 +101,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.80.1"
+APP_VERSION = "hitech_automation_ai.1.81.0"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -3707,6 +3707,12 @@ class YangSetNameReq(BaseModel):
 @app.post("/api/yang/sets/delete")
 def api_yang_sets_delete(req: YangSetNameReq):
     return {"ok": True, "deleted": yang_store.delete_set(req.name)}
+
+
+@app.get("/api/yang/parse-progress")
+def api_yang_parse_progress(set: str):
+    """1.81.0: how far parsing a set is (None when it is not being parsed)."""
+    return {"ok": True, "job": yang_parser.parse_status(set)}
 
 
 @app.post("/api/yang/sets/validate")

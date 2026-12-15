@@ -195,53 +195,76 @@ def add_module(repo: str, filename: str, content: str) -> dict:
 
 
 def add_modules_bulk(repo: str, files, job: dict | None = None) -> dict:
-    """1.80.1: add many (filename, content) at once. Each file is written once, the module list is
-    saved every 100 files and at the end (add_module saves it after every file, which takes many
-    minutes for ~1000 files on the public site's network storage). Stops on a cancel or a full store."""
+    """1.80.1: add many (filename, content) at once; 1.81.0: written 16 at a time.
+    First pass (quick, in memory): skip files already there, refuse files that are too big, stop
+    where the store would be full. Second pass: write the files in parallel (the public site's
+    network storage is slow per file, not per byte); the module list is saved at the end.
+    Stops on a cancel (Delete repo)."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
     name = _safe(repo)
     _repo_path(name).mkdir(parents=True, exist_ok=True)
     meta = _read_meta(name)
     mods = {m["file"]: m for m in meta.get("modules", [])}
-    saved, skipped, failed = [], [], []
+    saved, skipped, failed, todo = [], [], [], []
+    queued: set = set()
     used = usage()
-
-    def save_meta():
-        meta["modules"] = sorted(mods.values(), key=lambda m: m["file"])
-        _write_meta(name, meta)
-
-    for i, (filename, content) in enumerate(files, 1):
-        if job and job.get("cancel"):
-            failed.append({"identifier": "(stopped)", "error": "import stopped: the repository was deleted"})
-            return {"saved": saved, "skipped": skipped, "failed": failed}
+    for filename, content in files:
         fn = _safe(filename)
         if not fn.endswith(".yang"):
             fn += ".yang"
-        if fn in mods:
+        if fn in mods or fn in queued:
             skipped.append(fn)
-        else:
-            size = len((content or "").encode("utf-8"))
-            if MAX_FILE and size > MAX_FILE:
-                failed.append({"identifier": fn, "error": f"{_mb(size)}; one file may be at most {_mb(MAX_FILE)} here"})
-            elif QUOTA and used + size > QUOTA:
-                failed.append({"identifier": fn, "error": f"storage full ({_mb(used)} of {_mb(QUOTA)}); "
-                                                          "import stopped. Delete what you no longer need."})
-                break
-            else:
-                try:
-                    (_repo_path(name) / fn).write_text(content, encoding="utf-8")
-                    used += size
-                    rev_m = re.search(r'revision\s+"?([0-9]{4}-[0-9]{2}-[0-9]{2})"?', content or "")
-                    revision = fn[:-5].split("@")[1] if "@" in fn[:-5] else (rev_m.group(1) if rev_m else "")
-                    mods[fn] = {"file": fn, "module": fn[:-5].split("@")[0], "revision": revision}
-                    saved.append(fn)
-                except Exception as e:
-                    failed.append({"identifier": fn, "error": f"{type(e).__name__}: {e}"})
-        if job:
-            job["done"] = i
-        if saved and len(saved) % 100 == 0:
-            save_meta()
-    save_meta()
-    globals()["_used"] = used
+            continue
+        size = len((content or "").encode("utf-8"))
+        if MAX_FILE and size > MAX_FILE:
+            failed.append({"identifier": fn, "error": f"{_mb(size)}; one file may be at most {_mb(MAX_FILE)} here"})
+            continue
+        if QUOTA and used + size > QUOTA:
+            failed.append({"identifier": fn, "error": f"storage full ({_mb(used)} of {_mb(QUOTA)}); "
+                                                      "import stopped. Delete what you no longer need."})
+            break
+        used += size
+        todo.append((fn, content, size))
+        queued.add(fn)
+    if job:
+        job["total"], job["done"] = len(todo), 0
+
+    def write(item):
+        fn, content, _size = item
+        if job and job.get("cancel"):
+            return fn, "cancelled"
+        try:
+            (_repo_path(name) / fn).write_text(content, encoding="utf-8")
+            return fn, None
+        except Exception as e:
+            return fn, f"{type(e).__name__}: {e}"
+
+    by_fn = {t[0]: t for t in todo}
+    written = 0
+    with ThreadPoolExecutor(max_workers=16) as ex:
+        for fut in as_completed([ex.submit(write, t) for t in todo]):
+            fn, err = fut.result()
+            if job:
+                job["done"] += 1
+            if err == "cancelled":
+                continue
+            if err:
+                failed.append({"identifier": fn, "error": err})
+                continue
+            content = by_fn[fn][1]
+            written += by_fn[fn][2]
+            rev_m = re.search(r'revision\s+"?([0-9]{4}-[0-9]{2}-[0-9]{2})"?', content or "")
+            revision = fn[:-5].split("@")[1] if "@" in fn[:-5] else (rev_m.group(1) if rev_m else "")
+            mods[fn] = {"file": fn, "module": fn[:-5].split("@")[0], "revision": revision}
+            saved.append(fn)
+    if job and job.get("cancel"):
+        failed.append({"identifier": "(stopped)", "error": "import stopped: the repository was deleted"})
+        return {"saved": saved, "skipped": skipped, "failed": failed}
+    meta["modules"] = sorted(mods.values(), key=lambda m: m["file"])
+    _write_meta(name, meta)
+    if _used is not None:
+        globals()["_used"] = _used + written
+    saved.sort()
     return {"saved": saved, "skipped": skipped, "failed": failed}
 
 

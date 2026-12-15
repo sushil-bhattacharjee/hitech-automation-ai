@@ -260,17 +260,44 @@ def build_tree(module, depth_limit: int = 0):
 import re as _re
 
 _SET_CACHE: dict = {}   # set_name -> {"sig": str, "ctx": ..., "mods": {file: module}}
+# 1.81.0: how far a set parse is, per set, for the page: {"phase", "done", "total", "current", "t0"}
+PARSE_JOBS: dict = {}
+
+
+def parse_status(set_name: str) -> dict | None:
+    j = PARSE_JOBS.get(set_name)
+    if not j:
+        return None
+    return {"phase": j["phase"], "done": j["done"], "total": j["total"], "current": j["current"]}
 
 
 def _set_signature(repo_dir, files: list[str]) -> str:
-    parts = []
-    for f in sorted(files):
-        p = repo_dir / f
+    """1.81.0: the repository's _meta.json is rewritten on every module add/replace/delete, so its
+    time stands for all files: one stat instead of one per file (each one is slow on the public
+    site's network storage)."""
+    try:
+        meta = str((repo_dir / "_meta.json").stat().st_mtime_ns)
+    except OSError:
+        meta = "nometa"
+    return str(hash(meta + "|" + "|".join(sorted(files))))
+
+
+def _read_all(repo_dir, files: list[str], job: dict) -> dict:
+    """1.81.0: read the files 16 at a time (network storage: one by one is the slow part)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(f):
         try:
-            parts.append(f + str(p.stat().st_mtime_ns))
+            return f, (repo_dir / f).read_text(encoding="utf-8", errors="replace")
         except OSError:
-            parts.append(f + "missing")
-    return str(hash("|".join(parts)))
+            return f, None
+
+    out = {}
+    with ThreadPoolExecutor(max_workers=16) as ex:
+        for f, text in ex.map(one, files):
+            out[f] = text
+            job["done"] += 1
+    return out
 
 
 def _dedupe_latest(files: list[str]):
@@ -304,20 +331,30 @@ def parse_set(repo_dir, files: list[str], set_name: str):
     if c and c["sig"] == sig:
         return c["mods"], c["errors"]
     files, skipped = _dedupe_latest(files)
-    repo = repository.FileRepository(str(repo_dir))
-    ctx = context.Context(repo)
-    mods = {}
-    for f in files:
-        p = repo_dir / f
-        if not p.exists():
-            continue
-        try:
-            m = ctx.add_module(str(p), p.read_text(encoding="utf-8", errors="replace"))
-            if m is not None:
-                mods[f] = m
-        except Exception:
-            continue
-    ctx.validate()
+    job = {"phase": "reading", "done": 0, "total": len(files), "current": ""}
+    PARSE_JOBS[set_name] = job
+    try:
+        texts = _read_all(repo_dir, files, job)
+        repo = repository.FileRepository(str(repo_dir))
+        ctx = context.Context(repo)
+        mods = {}
+        job.update(phase="parsing", done=0)
+        for f in files:
+            job["current"] = f[:-5].split("@")[0] if f.endswith(".yang") else f
+            text = texts.get(f)
+            if text is not None:
+                try:
+                    m = ctx.add_module(str(repo_dir / f), text)
+                    if m is not None:
+                        mods[f] = m
+                except Exception:
+                    pass
+            job["done"] += 1
+        job.update(phase="checking", current="")
+        ctx.validate()
+    finally:
+        if PARSE_JOBS.get(set_name) is job:
+            PARSE_JOBS.pop(set_name, None)
     errors = []
     for epos, etag, eargs in ctx.errors:
         try:
