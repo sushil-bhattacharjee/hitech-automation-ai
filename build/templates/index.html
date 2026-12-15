@@ -2306,6 +2306,7 @@ out-octets = state/counters/out-octets</textarea>
         </div>
         <button id="yang-repo-new" class="small">+ New repo</button>
         <button id="yang-repo-del" class="small" style="background:#dc2626; color:#fff; border-color:#dc2626;">Delete repo</button>
+        <span id="yang-storage" style="font-size:12px; color:#475569; margin-left:auto; display:none;" title="Your YANG repositories are kept between visits, up to this limit"></span>
       </div>
 
       <!-- v1.32.0: YANGSuite-style two-panel layout -->
@@ -9260,10 +9261,28 @@ function initV18Yang() {
     return data;
   }
 
+  // 1.79.0: storage used / allowed (shown only where there is a limit: the public site)
+  function showStorage(data) {
+    const st = data.storage || {}, box = document.getElementById('yang-storage');
+    if (box) {
+      if (st.quota) {
+        const mb = n => (n / 1048576).toFixed(1);
+        const pct = Math.min(100, Math.round(100 * st.used / st.quota));
+        box.style.display = '';
+        box.style.color = pct >= 90 ? '#b91c1c' : (pct >= 75 ? '#b45309' : '#475569');
+        box.innerHTML = '💾 Storage <b>' + mb(st.used) + ' MB</b> of ' + mb(st.quota) + ' MB (' + pct + '%) · ' +
+          st.repos + ' of ' + st.max_repos + ' repos · max ' + mb(st.max_file) + ' MB per file' +
+          '<span style="display:inline-block; vertical-align:middle; width:90px; height:7px; margin-left:8px; background:#e2e8f0; border-radius:4px; overflow:hidden;">' +
+          '<span style="display:block; height:100%; width:' + pct + '%; background:currentColor;"></span></span>';
+      } else { box.style.display = 'none'; }
+    }
+  }
+
   async function loadRepos(selectName) {
     try {
       const data = await api('/api/yang/repos');
       const repos = data.repos || [];
+      showStorage(data);
       repoSel.innerHTML = repos.map(r => `<option value="${escapeHtml(r.name)}">${escapeHtml(r.name)}</option>`).join('') || '<option value="">(no repos)</option>';
       if (selectName) repoSel.value = selectName;
       loadModules();
@@ -9295,6 +9314,7 @@ function initV18Yang() {
     if (!repo) { renderModuleList(); return; }
     try {
       const data = await api('/api/yang/repos');
+      showStorage(data);
       const r = (data.repos || []).find(x => x.name === repo);
       allModules = (r && r.modules) || [];
       renderModuleList();

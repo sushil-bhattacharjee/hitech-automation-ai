@@ -101,7 +101,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.78.0"
+APP_VERSION = "hitech_automation_ai.1.79.0"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -3463,7 +3463,8 @@ from tools import yang_store, yang_parser, yang_generate
 
 @app.get("/api/yang/repos")
 def api_yang_repos():
-    return {"ok": True, "repos": yang_store.list_repos()}
+    # 1.79.0: + storage used / allowed (quota 0 = unlimited)
+    return {"ok": True, "repos": yang_store.list_repos(), "storage": yang_store.quota_info()}
 
 
 class YangRepoReq(BaseModel):

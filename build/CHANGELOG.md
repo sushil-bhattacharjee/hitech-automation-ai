@@ -1,3 +1,14 @@
+## hitech_automation_ai.1.79.0 — 2026-12-15
+
+- **YANG storage limits on the public site.** Every signed-in user's YANG repositories are kept between visits (their
+  own folder in the site's Cloud Storage bucket); now with limits: **200 MB in all, 20 MB per file, 50 repositories**.
+  Uploads and imports (file upload, from a device, SCP, Git) stop with a clear message when a limit would be passed;
+  replacing a file counts only the difference; deleting modules or repositories frees the space at once.
+- The YANG page shows **💾 Storage: used of 200 MB (%) · repos of 50 · max 20 MB per file** with a small bar (amber
+  from 75 %, red from 90 %).
+- Installs on your own machine (Docker, Method A) have **no limits**. Change them with `YANG_QUOTA_MB`,
+  `YANG_MAX_FILE_MB`, `YANG_MAX_REPOS` (0 = unlimited).
+
 ## hitech_automation_ai.1.78.0 — 2026-12-14
 
 - New menu item **Lab → 🔒 VPN** (Connect VPN) for a **Cisco DevNet reservable sandbox**: server, username, password

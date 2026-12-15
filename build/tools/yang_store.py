@@ -22,6 +22,48 @@ from tools.state_dir import STATE_DIR
 YANG_DIR = STATE_DIR / "yang"
 REPOS_DIR = YANG_DIR / "repos"
 
+# 1.79.0: storage limits for the YANG workspace. On the public site (PUBLIC_MODE=1) every user's repos are kept in
+# the Cloud Storage bucket, so they are capped: 200 MB in all, 20 MB per file, 50 repositories. Installs on your own
+# machine have no limits (0 = unlimited). Each can be changed with YANG_QUOTA_MB / YANG_MAX_FILE_MB / YANG_MAX_REPOS.
+_MB = 1024 * 1024
+_PUBLIC = os.environ.get("PUBLIC_MODE", "") == "1"
+QUOTA = int(float(os.environ.get("YANG_QUOTA_MB", "200" if _PUBLIC else "0")) * _MB)
+MAX_FILE = int(float(os.environ.get("YANG_MAX_FILE_MB", "20" if _PUBLIC else "0")) * _MB)
+MAX_REPOS = int(os.environ.get("YANG_MAX_REPOS", "50" if _PUBLIC else "0"))
+_used: int | None = None          # bytes under YANG_DIR, counted once per worker, then kept up to date
+
+
+class QuotaError(ValueError):
+    """The YANG storage limit would be passed."""
+
+
+def _mb(n: int) -> str:
+    return f"{n / _MB:.1f} MB"
+
+
+def usage() -> int:
+    global _used
+    if _used is None:
+        total = 0
+        for root, _dirs, files in os.walk(YANG_DIR):
+            for f in files:
+                try:
+                    total += os.path.getsize(os.path.join(root, f))
+                except OSError:
+                    pass
+        _used = total
+    return _used
+
+
+def _forget_usage() -> None:
+    global _used
+    _used = None
+
+
+def quota_info() -> dict:
+    n = len([p for p in REPOS_DIR.iterdir() if p.is_dir()]) if REPOS_DIR.exists() else 0
+    return {"used": usage(), "quota": QUOTA, "max_file": MAX_FILE, "repos": n, "max_repos": MAX_REPOS}
+
 
 def _safe(name: str) -> str:
     s = re.sub(r"[^A-Za-z0-9._@ -]", "_", (name or "").strip())  # v1.32.0: allow @ for name@revision.yang
@@ -68,6 +110,8 @@ def _write_meta(repo: str, meta: dict) -> None:
 def create_repo(repo: str) -> dict:
     name = _safe(repo)
     p = _repo_path(name)
+    if MAX_REPOS and not p.exists() and quota_info()["repos"] >= MAX_REPOS:
+        raise QuotaError(f"You have {MAX_REPOS} repositories, the most allowed here. Delete one to make a new one.")
     p.mkdir(parents=True, exist_ok=True)
     meta = _read_meta(name)
     meta.setdefault("name", name)
@@ -82,6 +126,7 @@ def delete_repo(repo: str) -> None:
     p = _repo_path(repo)
     if p.exists():
         shutil.rmtree(p, ignore_errors=True)
+    _forget_usage()
 
 
 def add_module(repo: str, filename: str, content: str) -> dict:
@@ -91,7 +136,17 @@ def add_module(repo: str, filename: str, content: str) -> dict:
     fn = _safe(filename)
     if not fn.endswith(".yang"):
         fn += ".yang"
-    _atomic_write(_repo_path(name) / fn, content)
+    size = len((content or "").encode("utf-8"))
+    if MAX_FILE and size > MAX_FILE:
+        raise QuotaError(f"{fn} is {_mb(size)}; one file may be at most {_mb(MAX_FILE)} here.")
+    target = _repo_path(name) / fn
+    old = target.stat().st_size if target.exists() else 0
+    if QUOTA and usage() - old + size > QUOTA:
+        raise QuotaError(f"Storage full: {_mb(usage())} of {_mb(QUOTA)} used. Delete a repository or modules "
+                         f"you no longer need, then try again.")
+    _atomic_write(target, content)
+    if _used is not None:
+        globals()["_used"] = _used - old + size
     # module name = filename without .yang (before any @revision)
     modname = fn[:-5].split("@")[0]
     # v1.32.0: first revision statement in the source (for "module @ revision" display)
@@ -130,6 +185,7 @@ def delete_module(repo: str, filename: str) -> bool:
         removed = True
     meta["modules"] = mods
     _write_meta(_safe(repo), meta)
+    _forget_usage()
     return removed
 
 
