@@ -81,6 +81,10 @@ def _request_to_item(req: dict) -> dict:
         request["auth"] = {"type": "basic", "basic": [
             {"key": "username", "value": req.get("auth_username") or "", "type": "string"},
             {"key": "password", "value": req.get("auth_password") or "", "type": "string"}]}
+    elif at == "env":   # v1.80.0: the environment's vars, as Postman variables
+        request["auth"] = {"type": "basic", "basic": [
+            {"key": "username", "value": "{{username}}", "type": "string"},
+            {"key": "password", "value": "{{password}}", "type": "string"}]}
     elif at == "bearer":
         request["auth"] = {"type": "bearer", "bearer": [
             {"key": "token", "value": req.get("auth_token") or "", "type": "string"}]}

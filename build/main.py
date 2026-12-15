@@ -101,7 +101,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.79.0"
+APP_VERSION = "hitech_automation_ai.1.80.0"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -1833,7 +1833,7 @@ class RestconfExecuteRequest(BaseModel):
     headers: dict = Field(default_factory=dict)
     params: dict = Field(default_factory=dict)
     variables: dict = Field(default_factory=dict)
-    auth_type: str = Field(default="basic", pattern="^(none|basic|bearer|inventory)$")
+    auth_type: str = Field(default="basic", pattern="^(none|basic|bearer|inventory|env)$")
     auth_username: Optional[str] = None
     auth_password: Optional[str] = None
     auth_token: Optional[str] = None      # for bearer
@@ -2004,6 +2004,15 @@ async def api_restconf_execute(req: RestconfExecuteRequest):
         tok = _render(req.auth_token)    # v1.12.3
         if tok:
             headers_out["Authorization"] = f"Bearer {tok}"
+    elif req.auth_type == "env":
+        # v1.80.0: username/password straight from the active Environment's vars
+        v = req.variables or {}
+        u, p = str(v.get("username") or ""), str(v.get("password") or "")
+        if not (u or p):
+            raise HTTPException(400, "Auth 'Use environment' needs username and password "
+                                     "variables in the active environment")
+        token = base64.b64encode(f"{u}:{p}".encode()).decode()
+        headers_out["Authorization"] = f"Basic {token}"
     elif req.auth_type == "inventory":
         if not req.device_name:
             raise HTTPException(400, "auth_type=inventory requires device_name")

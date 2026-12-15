@@ -1241,6 +1241,7 @@ pre.result-pane.pane-expanded { height: auto !important; }
             <select id="rc-auth-type" style="margin-bottom:6px;">
               <option value="basic" selected>Basic (username/password)</option>
               <option value="bearer">Bearer token</option>
+              <option value="env" id="rc-auth-env-opt">Use environment (username / password)</option>
               <option value="inventory">Use inventory device</option>
               <option value="none">None</option>
             </select>
@@ -1250,6 +1251,9 @@ pre.result-pane.pane-expanded { height: auto !important; }
             </div>
             <div id="rc-auth-bearer" style="display:none;">
               <input id="rc-auth-token" placeholder="bearer token" style="width:100%; font-family:monospace;">
+            </div>
+            <div id="rc-auth-env" style="display:none;">
+              <p id="rc-auth-env-note" style="font-size:11px; color:#64748b;"></p>
             </div>
             <div id="rc-auth-inventory" style="display:none;">
               <select id="rc-auth-device" class="device-picker" style="width:100%;"></select>
@@ -5143,6 +5147,7 @@ function initV18CfgMgmtTabs() {
       document.getElementById('rc-auth-basic').style.display     = authSel.value === 'basic'     ? 'block' : 'none';
       document.getElementById('rc-auth-bearer').style.display    = authSel.value === 'bearer'    ? 'block' : 'none';
       document.getElementById('rc-auth-inventory').style.display = authSel.value === 'inventory' ? 'block' : 'none';
+      document.getElementById('rc-auth-env').style.display       = authSel.value === 'env'       ? 'block' : 'none';
     });
   }
 }
@@ -5205,6 +5210,7 @@ function rcAuthClash() {
   if (t === 'basic' && (val('rc-auth-user') || val('rc-auth-pass'))) label = 'Basic';
   else if (t === 'bearer' && val('rc-auth-token')) label = 'Bearer token';
   else if (t === 'inventory') label = 'inventory device, Basic';
+  else if (t === 'env') label = 'environment, Basic';
   if (!label) return '';
   let typed = String(hdrs[key] || '').trim();
   if (typed.length > 40) typed = typed.slice(0, 40) + '…';
@@ -7410,6 +7416,23 @@ function rcEnvHint() {
   const keys = Object.keys(RC_ENV_VARS || {});
   const txt = keys.length ? {% raw %}`active vars: {{${keys.join('}}, {{')}}}`{% endraw %} : '';
   ['rc-env-hint','curl-env-hint','py-env-hint'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = txt; });
+  rcAuthEnvLabel();
+}
+// v1.80.0: Auth "Use environment" — name the active environment and say whether it has the vars
+function rcAuthEnvLabel() {
+  const sel = document.getElementById('rc-env-sel'), env = sel ? sel.value : '';
+  const vars = RC_ENV_VARS || {};
+  const opt = document.getElementById('rc-auth-env-opt');
+  if (opt) opt.textContent = env ? `Use environment "${env}" (username / password)`
+                                 : 'Use environment (username / password)';
+  const note = document.getElementById('rc-auth-env-note');
+  if (!note) return;
+  const has = k => Object.prototype.hasOwnProperty.call(vars, k);
+  if (!env) note.textContent = 'Pick an environment above (Collections & environments).';
+  else if (has('username') && has('password'))
+    note.textContent = {% raw %}`Basic auth with {{username}} / {{password}} from "${env}" (${vars.username} / ••••).`{% endraw %};
+  else note.textContent = `⚠ "${env}" has no ` + ['username', 'password'].filter(k => !has(k)).join(' or ') +
+    ' variable. Add it with Edit vars, e.g. username = expert';
 }
 async function rcOpenEnvEditor() {
   const env = document.getElementById('rc-env-sel').value;

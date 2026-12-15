@@ -1,3 +1,10 @@
+## hitech_automation_ai.1.80.0 — 2026-12-15
+
+- RESTCONF Auth: new option **Use environment "<name>" (username / password)**. Basic auth takes
+  `username` and `password` straight from the active Environment's variables, so there is no need to type
+  `{{username}}` / `{{password}}`. The Auth tab says whether the environment has both variables.
+- Postman/Bruno export writes it as Basic auth with `{{username}}` / `{{password}}`.
+
 ## hitech_automation_ai.1.79.0 — 2026-12-15
 
 - **YANG storage limits on the public site.** Every signed-in user's YANG repositories are kept between visits (their
