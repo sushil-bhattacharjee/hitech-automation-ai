@@ -1,3 +1,13 @@
+## hitech_automation_ai.1.80.1 — 2026-12-15
+
+- YANG Git import is much faster on the public site: each file is written once and the module list is
+  saved every 100 files (it was rewritten after every file, which took many minutes for ~1000 files).
+- The page shows progress while it runs: "cloning (sparse)… (12s)", then "saving 120 of 883 files… (20s)".
+  The Import button is disabled until it ends; a failure shows its reason.
+- Delete repo stops an import that is still running into that repository first (it used to write the
+  repository back), checks that the folder is really gone, and shows an error if not.
+- A full store stops the import with a clear message instead of failing file after file.
+
 ## hitech_automation_ai.1.80.0 — 2026-12-15
 
 - RESTCONF Auth: new option **Use environment "<name>" (username / password)**. Basic auth takes

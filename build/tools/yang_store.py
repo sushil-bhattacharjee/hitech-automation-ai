@@ -121,12 +121,46 @@ def create_repo(repo: str) -> dict:
     return {"name": name, "modules": meta["modules"]}
 
 
+# 1.80.1: imports running now, per repo: {"phase", "done", "total", "cancel"}. A delete
+# stops the import first, otherwise the import writes the repo back while it is deleted.
+JOBS: dict[str, dict] = {}
+
+
+def job_start(repo: str) -> dict:
+    j = {"phase": "starting", "done": 0, "total": 0, "cancel": False}
+    JOBS[_safe(repo)] = j
+    return j
+
+
+def job_end(repo: str, j: dict) -> None:
+    if JOBS.get(_safe(repo)) is j:
+        JOBS.pop(_safe(repo), None)
+
+
+def job_status(repo: str) -> dict | None:
+    j = JOBS.get(_safe(repo))
+    return {k: j[k] for k in ("phase", "done", "total")} if j else None
+
+
 def delete_repo(repo: str) -> None:
     import shutil
+    j = JOBS.get(_safe(repo))
+    if j:                                    # stop a running import, wait until it has stopped
+        j["cancel"] = True
+        for _ in range(300):
+            if JOBS.get(_safe(repo)) is not j:
+                break
+            time.sleep(0.1)
     p = _repo_path(repo)
-    if p.exists():
-        shutil.rmtree(p, ignore_errors=True)
+    errors = []
+    for _ in range(3):                       # a network file system can need a second go
+        if not p.exists():
+            break
+        shutil.rmtree(p, onerror=lambda f, path, e: errors.append(f"{Path(path).name}: {e[1]}"))
     _forget_usage()
+    if p.exists():
+        raise OSError(f"could not delete every file of {p.name}"
+                      + (f" ({errors[-1]})" if errors else "") + ". Try again in a minute.")
 
 
 def add_module(repo: str, filename: str, content: str) -> dict:
@@ -158,6 +192,57 @@ def add_module(repo: str, filename: str, content: str) -> dict:
     meta["modules"] = sorted(mods.values(), key=lambda m: m["file"])
     _write_meta(name, meta)
     return {"file": fn, "module": modname}
+
+
+def add_modules_bulk(repo: str, files, job: dict | None = None) -> dict:
+    """1.80.1: add many (filename, content) at once. Each file is written once, the module list is
+    saved every 100 files and at the end (add_module saves it after every file, which takes many
+    minutes for ~1000 files on the public site's network storage). Stops on a cancel or a full store."""
+    name = _safe(repo)
+    _repo_path(name).mkdir(parents=True, exist_ok=True)
+    meta = _read_meta(name)
+    mods = {m["file"]: m for m in meta.get("modules", [])}
+    saved, skipped, failed = [], [], []
+    used = usage()
+
+    def save_meta():
+        meta["modules"] = sorted(mods.values(), key=lambda m: m["file"])
+        _write_meta(name, meta)
+
+    for i, (filename, content) in enumerate(files, 1):
+        if job and job.get("cancel"):
+            failed.append({"identifier": "(stopped)", "error": "import stopped: the repository was deleted"})
+            return {"saved": saved, "skipped": skipped, "failed": failed}
+        fn = _safe(filename)
+        if not fn.endswith(".yang"):
+            fn += ".yang"
+        if fn in mods:
+            skipped.append(fn)
+        else:
+            size = len((content or "").encode("utf-8"))
+            if MAX_FILE and size > MAX_FILE:
+                failed.append({"identifier": fn, "error": f"{_mb(size)}; one file may be at most {_mb(MAX_FILE)} here"})
+            elif QUOTA and used + size > QUOTA:
+                failed.append({"identifier": fn, "error": f"storage full ({_mb(used)} of {_mb(QUOTA)}); "
+                                                          "import stopped. Delete what you no longer need."})
+                break
+            else:
+                try:
+                    (_repo_path(name) / fn).write_text(content, encoding="utf-8")
+                    used += size
+                    rev_m = re.search(r'revision\s+"?([0-9]{4}-[0-9]{2}-[0-9]{2})"?', content or "")
+                    revision = fn[:-5].split("@")[1] if "@" in fn[:-5] else (rev_m.group(1) if rev_m else "")
+                    mods[fn] = {"file": fn, "module": fn[:-5].split("@")[0], "revision": revision}
+                    saved.append(fn)
+                except Exception as e:
+                    failed.append({"identifier": fn, "error": f"{type(e).__name__}: {e}"})
+        if job:
+            job["done"] = i
+        if saved and len(saved) % 100 == 0:
+            save_meta()
+    save_meta()
+    globals()["_used"] = used
+    return {"saved": saved, "skipped": skipped, "failed": failed}
 
 
 def repo_dir(repo: str) -> Path:

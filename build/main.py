@@ -101,7 +101,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.80.0"
+APP_VERSION = "hitech_automation_ai.1.80.1"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -3648,6 +3648,12 @@ class YangGitReq(BaseModel):
     branch: str = ""
     subdir: str = ""
     recursive: bool = True
+
+
+@app.get("/api/yang/git/progress")
+def api_yang_git_progress(repo: str):
+    """1.80.1: how far a Git import into <repo> is (None when none is running)."""
+    return {"ok": True, "job": yang_store.job_status(repo)}
 
 
 @app.post("/api/yang/git/import")

@@ -188,8 +188,8 @@ def git_import(repo: str, url: str, branch: str = "", subdir: str = "",
         raise YangImportError("repository URL must start with http(s):// or git@")
     if shutil.which("git") is None:
         raise YangImportError("git binary not found on the server")
-    saved, skipped, failed = [], [], []
-    existing = {m["file"] for m in _repo_modules(repo)}
+    job = yang_store.job_start(repo)          # 1.80.1: progress for the page, cancel for a delete
+    job["phase"] = "cloning"
     tmp = Path(tempfile.mkdtemp(prefix="hitech_yang_git_"))
     try:
         cmd = ["git", "clone", "--depth", "1", "--filter=blob:none",
@@ -220,21 +220,13 @@ def git_import(repo: str, url: str, branch: str = "", subdir: str = "",
             subprocess.run(["git", "-C", str(clone), "sparse-checkout", "disable"],
                            capture_output=True, text=True, timeout=timeout)
             base = clone
-        files = base.rglob("*.yang") if recursive else base.glob("*.yang")
-        for p in sorted(files):
-            if p.name in existing:
-                skipped.append(p.name)
-                continue
-            try:
-                info = yang_store.add_module(
-                    repo, p.name, p.read_text(encoding="utf-8", errors="replace"))
-                saved.append(info["file"])
-                existing.add(info["file"])
-            except Exception as e:
-                failed.append({"identifier": p.name,
-                               "error": f"{type(e).__name__}: {e}"})
+        files = sorted(base.rglob("*.yang") if recursive else base.glob("*.yang"))
+        job["phase"], job["total"] = "saving", len(files)
+        res = yang_store.add_modules_bulk(
+            repo, ((p.name, p.read_text(encoding="utf-8", errors="replace")) for p in files), job)
     except subprocess.TimeoutExpired:
         raise YangImportError(f"git operation timed out after {timeout}s")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    return {"saved": saved, "skipped": skipped, "failed": failed}
+        yang_store.job_end(repo, job)
+    return res

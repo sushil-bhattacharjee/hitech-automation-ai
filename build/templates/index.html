@@ -9717,11 +9717,29 @@ function initV18Yang() {
     if (!body.url) { setStatus('Repository URL is required', true); return; }
     const prog = document.getElementById('yang-git-progress');
     prog.textContent = 'cloning (sparse)…';
+    // 1.80.1: show how far it is while it runs
+    const btn = document.getElementById('yang-git-import');
+    btn.disabled = true;
+    const t0 = Date.now();
+    const poll = setInterval(async () => {
+      try {
+        const r = await fetch('/api/yang/git/progress?repo=' + encodeURIComponent(repo));
+        const j = (await r.json()).job;
+        const sec = Math.round((Date.now() - t0) / 1000) + 's';
+        if (!j) return;
+        prog.textContent = j.phase === 'saving'
+          ? `saving ${j.done} of ${j.total} files… (${sec})`
+          : `cloning (sparse)… (${sec})`;
+      } catch (e) {}
+    }, 1000);
     try {
       const d = await api('/api/yang/git/import', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
-      prog.textContent = `done: ${(d.saved||[]).length} saved, ${(d.skipped||[]).length} already present, ${(d.failed||[]).length} failed`;
+      const f = d.failed || [];
+      prog.textContent = `done: ${(d.saved||[]).length} saved, ${(d.skipped||[]).length} already present, ${f.length} failed` +
+        (f.length ? ` (${f[f.length-1].identifier}: ${f[f.length-1].error})` : '');
       loadModules();
     } catch (e) { prog.textContent = ''; setStatus(e.message, true); }
+    finally { clearInterval(poll); btn.disabled = false; }
   });
 
   repoSel.addEventListener('change', loadModules);
@@ -9738,6 +9756,7 @@ function initV18Yang() {
     if (!name) return;
     const n = allModules.length;  // v1.32.1: state the blast radius
     if (!confirm('Delete repository "' + name + '" and its ' + n + ' module file(s)?\nThis cannot be undone.')) return;
+    setStatus('Deleting "' + name + '"… (a large repository can take a minute)');   // 1.80.1
     try { await api('/api/yang/repos/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name})}); loadRepos(); setStatus('Repo deleted'); }
     catch (e) { setStatus(e.message, true); }
   });
