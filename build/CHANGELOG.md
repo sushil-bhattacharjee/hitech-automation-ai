@@ -1,3 +1,7 @@
+## hitech_automation_ai.1.81.1 — 2026-12-16
+
+- Header: a **hiTech007-Home** key (https://hitech007.ai/) before CCIE-Study, Lab, CCNP-Study and CCIE Docs.
+
 ## hitech_automation_ai.1.81.0 — 2026-12-15
 
 - YANG: live progress while a set is parsed (Explore load, RESTCONF/NETCONF-YANG, Validate):
