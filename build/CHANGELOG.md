@@ -1,3 +1,64 @@
+## hitech_automation_ai.1.82.6 — 2026-12-22
+
+- **Explore-YANG: the search sits in its own fold-away ribbon.** The search box, "exact" and the match list now have their own
+  "Search" ▼ ribbon, like NETCONF-YANG (the open/closed state is remembered).
+
+## hitech_automation_ai.1.82.5 — 2026-12-22
+
+- **YANG tree resizes sideways too.** Explore-YANG and NETCONF-YANG: drag the corner of the tree to make
+  it wider or narrower as well as taller (double-click its empty corner area for automatic width).
+- **The `operation` drop-downs show in NETCONF-YANG only.** They no longer appear in Explore-YANG.
+
+## hitech_automation_ai.1.82.4 — 2026-12-22
+
+- **Search can be folded away.** In NETCONF-YANG the tree search (box, exact, match list) and in
+  RESTCONF-YANG the endpoint search now sit in their own section with a ▼ button, like RPC controls
+  and Module loader. Click it to hide or show; the state is remembered.
+
+## hitech_automation_ai.1.82.3 — 2026-12-22
+
+- **Fixed: Build RPC left out the list key (`<name>4</name>`).** The page copied every filled leaf into
+  the list's key test, so `description` ended up as `GigabitEthernet[name="4" and description="…"]`.
+  The server could not read that and wrote no key, and the router answered "expected tag: name, got
+  tag: description". edit-config now sends only the key in the test, and the server also reads
+  keys that sit inside an `and` test.
+- **New: per-node edit-config operation.** When NETCONF Operation is `edit-config`, every node in the
+  YANG tree shows an `operation` drop-down (merge, replace, create, delete, remove), like YANG Suite.
+  The choice is written as `nc:operation="…"` on that element. Blank = merge (the default).
+
+## hitech_automation_ai.1.82.2 — 2026-12-22
+
+- **Build RPC always writes the list key.** An edit-config for `GigabitEthernet` with only `description`
+  ticked came out without `<name>4</name>`, and the router answered "expected tag: name, got tag:
+  description". The server now checks that every key value from the tree (`[name="4"]`) is in the
+  built XML and, if the YANG Suite builder left one out, builds it again with the built-in builder.
+
+## hitech_automation_ai.1.82.1 — 2026-12-22
+
+- **YANG tree search is forgiving.** In a path search each part now matches as "contains", so
+  `/interface/Giga` finds `GigabitEthernet` (before, a part had to match the whole name, so it
+  found nothing unless you typed `Giga*`). Several words, like `interface giga`, find nodes whose
+  path has every word. Tick **exact** for whole-name matching. `*` still works. Same search in
+  Explore-YANG and NETCONF-YANG (it is one shared box).
+- Exports to Python connect with the password only (`allow_agent=False`, `look_for_keys=False`), so
+  a Nexus no longer drops the login with "No existing session" before the password is tried.
+
+## hitech_automation_ai.1.82.0 — 2026-12-22
+
+- **Export → Python is now beginner-simple.** The script is five numbered steps: connect, filter,
+  send, print the RPC reply, close. No `Device` class, no namespace dict, no XPath helper code.
+  The reply is printed as **indented XML** (two lines of lxml: `etree.fromstring` + `etree.tostring(..., pretty_print=True)`), not one long line. The "Extract fields" part is added **only** when you picked fields
+  in the panel (the raw print is then left as a comment). Before, every export ended with an extract
+  block, and with no fields chosen it held `//ios:<row-element>` placeholders that crashed with
+  "Invalid expression" (seen on a subtree export). The session is closed at the end.
+
+## hitech_automation_ai.1.81.2 — 2026-12-21
+
+- RESTCONF https: each request tab keeps its own **jq filter**, `-r`, engine and "save result to
+  Environment variable". Before, one shared box followed you to every tab, so a login's
+  `.imdata[0].aaaLogin.attributes.token` → `token` stayed on the next GET and could overwrite the token.
+  A new tab starts empty; Duplicate copies the source tab's filter.
+
 ## hitech_automation_ai.1.81.1 — 2026-12-16
 
 - Header: a **hiTech007-Home** key (https://hitech007.ai/) before CCIE-Study, Lab, CCNP-Study and CCIE Docs.

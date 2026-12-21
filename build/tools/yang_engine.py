@@ -94,6 +94,8 @@ def build_rpc(namespace: str, prefix: str, cfgs: list[dict],
     """
     # v1.42.3: use the embedded YANG Suite builder when available, otherwise
     # fall back to the native lxml builder (identical XML, zero extra deps).
+    if mode == "edit-config" and any(c.get("op") for c in cfgs):
+        return build_payload_native(namespace, cfgs, mode)     # v1.82.3: nc:operation
     try:
         _bootstrap()
         YSNetconfRPCBuilder = _rpcbuilder_cls()
@@ -103,6 +105,7 @@ def build_rpc(namespace: str, prefix: str, cfgs: list[dict],
 
     if not cfgs:
         raise YangEngineError("no xpath/value pairs given")
+    cfgs_orig = list(cfgs)
     nsmap = {prefix: namespace}
     builder = YSNetconfRPCBuilder(prefix_namespaces="minimal", nsmap=nsmap)
     NC = "urn:ietf:params:xml:ns:netconf:base:1.0"
@@ -112,7 +115,23 @@ def build_rpc(namespace: str, prefix: str, cfgs: list[dict],
         root = etree.Element("{%s}filter" % NC)
         cfgs = [{**c, "value": ""} for c in cfgs]   # structure only for filters
     root = builder.get_payload(cfgs, root)
-    return etree.tostring(root, pretty_print=True).decode()
+    out = etree.tostring(root, pretty_print=True).decode()
+    # v1.82.2: a list entry must carry its KEY (<name>4</name>) or the device answers
+    # "expected tag: name, got tag: description". If the YANG Suite builder left a key
+    # value out, build it again with the built-in builder, which always writes the keys.
+    if _keys_missing(out, cfgs):
+        return build_payload_native(namespace, cfgs_orig, mode)
+    return out
+
+
+def _keys_missing(xml: str, cfgs: list[dict]) -> bool:
+    """True when a [prefix:key="value"] predicate in cfgs has no matching <key>value</key>."""
+    for c in cfgs:
+        for key, val in _re2.findall(r"\[\s*(?:[\w.-]+:)?([\w.-]+)\s*=\s*[\"']([^\"']+)[\"']\s*(?:\]|\sand\s)",
+                                     c.get("xpath", "")):
+            if not _re2.search(r"<(?:\w+:)?%s(?:\s[^>]*)?>\s*%s\s*</" % (_re2.escape(key), _re2.escape(val)), xml):
+                return True
+    return False
 
 
 # ------------------------------------------------------------------ #
@@ -259,17 +278,21 @@ import re as _re2
 
 
 def _parse_xpath(xpath: str):
-    """['seg', {preds}] steps from '/p:a/p:b[p:k="v"]/p:c'."""
+    """['seg', {preds}] steps from '/p:a/p:b[p:k="v"]/p:c'.
+
+    v1.82.2: a bracket may hold several tests joined by `and`
+    ([ios:name="4" and ios:description="x"]); every k="v" test is read."""
     steps = []
-    for raw in [s for s in xpath.split("/") if s]:
+    for raw in [s for s in _re2.split(r"/(?![^\[]*\])", xpath) if s]:
         preds = {}
         name = raw
         if "[" in raw:
             name = raw[:raw.index("[")]
-            for m in _re2.finditer(r'\[([^=\]]+)=(?:"([^"]*)"|\'([^\']*)\')\]', raw):
-                k = m.group(1).split(":")[-1].strip()
-                v = m.group(2) if m.group(2) is not None else m.group(3)
-                preds[k] = v
+            for br in _re2.findall(r"\[(.*?)\](?=\[|$)", raw):
+                for m in _re2.finditer(r'([\w.:-]+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\')', br):
+                    k = m.group(1).split(":")[-1].strip()
+                    v = m.group(2) if m.group(2) is not None else m.group(3)
+                    preds[k] = v
         steps.append((name.split(":")[-1], preds))
     return steps
 
@@ -281,6 +304,15 @@ def build_payload_native(namespace: str, cfgs: list[dict], mode: str = "get") ->
     root_tag = "config" if mode == "edit-config" else "filter"
     root = etree.Element("{%s}%s" % (NC, root_tag))
     top = None
+
+    def _pk(steps, i):                      # identity of the element at step i
+        return tuple((n, tuple(sorted(p.items()))) for n, p in steps[:i + 1])
+    # v1.82.3: elements that carry nc:operation declare the nc prefix themselves
+    need_nc = set()
+    for cfg in cfgs:
+        st = _parse_xpath(cfg.get("xpath") or "")
+        if st and cfg.get("op"):
+            need_nc.add(_pk(st, len(st) - 1))
     for cfg in cfgs:
         steps = _parse_xpath(cfg.get("xpath") or "")
         if not steps:
@@ -289,8 +321,10 @@ def build_payload_native(namespace: str, cfgs: list[dict], mode: str = "get") ->
         for i, (name, preds) in enumerate(steps):
             if i == 0:
                 if top is None:
-                    top = etree.SubElement(root, "{%s}%s" % (namespace, name),
-                                           nsmap={None: namespace})
+                    nm = {None: namespace}
+                    if _pk(steps, 0) in need_nc:
+                        nm["nc"] = NC
+                    top = etree.SubElement(root, "{%s}%s" % (namespace, name), nsmap=nm)
                 cur = top
             else:
                 # reuse an existing child that matches the same key predicates
@@ -308,7 +342,8 @@ def build_payload_native(namespace: str, cfgs: list[dict], mode: str = "get") ->
                         found = ch
                         break
                 if found is None:
-                    found = etree.SubElement(cur, "{%s}%s" % (namespace, name))
+                    found = etree.SubElement(cur, "{%s}%s" % (namespace, name),
+                                             nsmap={"nc": NC} if _pk(steps, i) in need_nc else None)
                     for k, v in preds.items():
                         ke = etree.SubElement(found, "{%s}%s" % (namespace, k))
                         ke.text = v
@@ -316,4 +351,6 @@ def build_payload_native(namespace: str, cfgs: list[dict], mode: str = "get") ->
         val = cfg.get("value")
         if val not in (None, ""):
             cur.text = str(val)
+        if cfg.get("op") and mode == "edit-config":
+            cur.set("{%s}operation" % NC, str(cfg["op"]))
     return etree.tostring(root, pretty_print=True).decode()

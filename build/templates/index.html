@@ -633,6 +633,9 @@
 .yt-rail { display:inline-block; width:14px; flex:none; border-left:1px dotted #cbd5e1; height:24px; margin-left:6px; }
 .yt-val input, .yt-val select { width:100%; font-size:11px; padding:2px 4px; border:1px solid #cbd5e1; border-radius:3px; font-family:inherit; }
 .yt-val input[type=checkbox] { width:auto; }
+/* v1.82.3: per-node edit-config operation (merge/replace/create/delete/remove); shown only for edit-config */
+.yt-val select.yt-op { display:none; width:auto; margin-top:2px; background:#fff7ed; border-color:#fdba74; }
+body.yt-edit #yang-nc2-treehost .yt-val select.yt-op { display:inline-block; }   /* NETCONF-YANG only, not Explore-YANG */
 /* v1.31.0: node-type icons — inline SVG, YANGSuite palette */
 .yt-ico svg { width:16px; height:16px; vertical-align:-3px; }
 .yt-legend-row .yt-ico svg { width:20px; height:20px; }
@@ -2465,11 +2468,6 @@ out-octets = state/counters/out-octets</textarea>
           </select>
         </div>
         <button id="yang-load-btn" class="small" style="background:#2563eb; color:#fff; border-color:#2563eb;">Load module → tree</button>
-        <input id="yang-tree-search" placeholder="🔎 find: bgp · //bgp · /native/router/bgp · router/bgp · /native/*/bgp"
-               title="bgp = name contains · bgp* = glob · //bgp = named bgp at any depth · /native/router/bgp = absolute path · router/bgp = path suffix · * = one segment"
-               style="font-size:13px; padding:6px; min-width:320px;">
-        <label style="font-size:12px; color:#475569; white-space:nowrap;" title="Match the node name exactly instead of any substring">
-          <input type="checkbox" id="yang-search-exact"> exact</label>
         <button id="yang-legend-btn" class="small" style="background:#0ea5e9; color:#fff; border-color:#0ea5e9;" title="Tree icon legend">ⓘ Icon legend</button>
         <button id="yang-build-edit" class="small" style="background:#15803d; color:#fff; border-color:#15803d;" title="Collect every value you filled in the tree into one NETCONF edit-config (YANG Suite RPC builder)">🛠 Build edit-config from values</button>
         <button id="yang-build-get" class="small" title="Build a get filter from the filled/checked nodes">Build get filter</button>
@@ -2481,11 +2479,20 @@ out-octets = state/counters/out-octets</textarea>
       </div>
 
       <!-- v1.41.1: search results list (click a hit to jump; no mass expansion) -->
+      <div id="yang-search-wrap" data-ysec="Search">
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
+        <input id="yang-tree-search" placeholder="🔎 find: bgp · //bgp · /native/router/bgp · router/bgp · /native/*/bgp"
+               title="bgp = name contains · interface giga = every word in the path · bgp* = glob · //bgp = named bgp at any depth · /native/router/bgp = absolute path · /interface/Giga = parts match as contains · * = any text"
+               style="font-size:13px; padding:6px; min-width:320px;">
+        <label style="font-size:12px; color:#475569; white-space:nowrap;" title="Match the node name exactly instead of any substring">
+          <input type="checkbox" id="yang-search-exact"> exact</label>
+      </div>
       <div id="yang-search-results" style="display:none; max-height:180px; overflow:auto; border:1px solid #e2e8f0; border-radius:8px; margin-bottom:8px; background:#fff;"></div>
+      </div>
 
       <!-- Split: tree | resize handle | detail+generate (v1.37.0) -->
       <div id="yang-split" style="display:flex; gap:0; align-items:stretch;">
-        <div id="yang-tree" class="resizable-v" style="flex:1; min-width:280px; min-height:240px; height:480px; overflow:auto; border:1px solid #e2e8f0; border-radius:8px; padding:8px; background:#fafafa; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px;">
+        <div id="yang-tree" class="resizable" style="flex:1 1 auto; min-width:200px; max-width:100%; min-height:240px; height:480px; overflow:auto; border:1px solid #e2e8f0; border-radius:8px; padding:8px; background:#fafafa; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px;">
           <span style="color:#94a3b8;">Upload a .yang file, pick a module, and click “Load module → tree”.</span>
         </div>
         <div id="yang-split-handle" title="Drag to resize" style="width:8px; margin:0 4px; cursor:col-resize; flex:0 0 auto; border-radius:4px; background:#e2e8f0;"></div>
@@ -2558,11 +2565,13 @@ out-octets = state/counters/out-octets</textarea>
           </div>
           <pre id="yang-rc-export-code" class="resizable" style="margin:0; height:320px; min-height:100px; overflow:auto; background:#0f172a; color:#e2e8f0; font-size:11px; padding:8px; border-radius:4px; white-space:pre;"></pre>
         </div>
+        <div data-ysec="Search endpoints">
         <div style="display:flex; gap:8px; align-items:center; margin:6px 0 8px;">
           <input id="yang-rc-search" type="search" placeholder="🔍 search your endpoints, e.g. ospf process  ·  GET interface loopback" style="flex:1; max-width:520px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
           <span id="yang-rc-search-count" style="font-size:12px; color:#64748b;"></span>
         </div>
         <div id="yang-rc-list"></div>
+        </div>
       </div>
 
       <!-- v1.34.0: NETCONF-YANG — collected NETCONF operations -->
@@ -2638,8 +2647,10 @@ out-octets = state/counters/out-octets</textarea>
           <span style="font-size:12px; color:#94a3b8;">Tick nodes / fill values below, then Build RPC. (The Explore-YANG tab shares the same tree.)</span>
         </div>
         <!-- 1.74.6: the Explore-YANG search box + results move here with the tree -->
+        <div data-ysec="Search">
         <div id="yang-nc2-searchhost" style="display:flex; gap:8px; align-items:center; margin-bottom:6px;"></div>
         <div id="yang-nc2-searchres"></div>
+        </div>
         <div id="yang-nc2-treehost" data-ysec="YANG tree" style="margin-bottom:12px;"></div>
 
         <div data-ysec="RPC &amp; device reply" style="display:flex; gap:12px; align-items:flex-start; margin-bottom:12px;">
@@ -5855,6 +5866,13 @@ function rcReadDom() {
     authDevice: dev ? dev.value : '',
     payload:   document.getElementById('rc-payload').value,
     verifyTls: document.getElementById('rc-verify-tls').checked,
+    // 1.81.2: the jq filter bar belongs to the tab (it was one box shared by every tab)
+    filters: {
+      jq_expr:   (document.getElementById('rc-jq-filter') || {}).value || '',
+      jq_raw:    !!(document.getElementById('rc-jq-raw') || {}).checked,
+      jq_engine: (document.getElementById('rc-jq-engine') || {}).value || 'browser',
+      save_var:  ((document.getElementById('rc-jq-savevar') || {}).value || '').trim(),
+    },
   };
 }
 function rcReadResp() {
@@ -5897,6 +5915,8 @@ function rcLoadRequest(req) {
   if (dev) dev.value = req.authDevice || '';
   document.getElementById('rc-payload').value = req.payload || '';
   document.getElementById('rc-verify-tls').checked = !!req.verifyTls;
+  // 1.81.2: this tab's own jq filter and save-variable; a new tab starts empty
+  rcRestoreJqFilter({ filters: req.filters || { jq_expr: '', jq_raw: false, jq_engine: 'browser', save_var: '' } });
   if (typeof rcShowAuthClash === 'function') rcShowAuthClash();   // 1.75.3: per tab
   const st = document.getElementById('rc-resp-status');
   const b  = document.getElementById('rc-resp-body');
@@ -6697,6 +6717,7 @@ function rcOpenRestconfNode(node, ctrl) {
   if (a) {
     Object.assign(a, rcNativeToTab(node.request || {}));
     a.name = node.name || a.name; a.resp = null; a.exportCode = null; a._treeId = node.id;
+    a.filters = (node.request && node.request.filters) || null;   // 1.81.2: the saved jq bar goes with the tab
     if (typeof rcLoadRequest === 'function') rcLoadRequest(a);
     if (typeof rcRenderTabs === 'function') rcRenderTabs();
     if (typeof rcPersist === 'function') rcPersist();
@@ -9975,7 +9996,15 @@ function initV18Yang() {
     treeBox.appendChild(wrap);
   }
 
+  const YT_OP = '<select class="yt-op" title="edit-config operation for this node. Blank = merge (the default).">' +
+    '<option value="">operation</option><option>merge</option><option>replace</option>' +
+    '<option>create</option><option>delete</option><option>remove</option></select>';
   function valueWidget(node) {
+    const w = valueWidget0(node);
+    return w && (node.keyword === 'container' || node.keyword === 'list' || node.keyword === 'leaf' ||
+                 node.keyword === 'leaf-list') && !node.is_key ? w + YT_OP : w;
+  }
+  function valueWidget0(node) {
     // v1.41.0: container / list get a SELECT checkbox — include the node in the
     // filter without giving it a value (this is how YANG Suite builds
     // <counters><in-octets/></counters> with no values).
@@ -10045,11 +10074,13 @@ function initV18Yang() {
     // v1.41.0: bind the select-checkbox and the value widget separately
     const selBox = val.querySelector('input.yt-sel');
     if (selBox) Object.defineProperty(node, '_sel', {value: selBox, enumerable: false, configurable: true});
-    const w = val.querySelector('input:not(.yt-sel), select');
+    const w = val.querySelector('input:not(.yt-sel), select:not(.yt-op)');
+    const opBox = val.querySelector('select.yt-op');
+    if (opBox) Object.defineProperty(node, '_op', {value: opBox, enumerable: false, configurable: true});
     if (w) Object.defineProperty(node, '_val', {value: w, enumerable: false, configurable: true});
     // v1.46.2 (issue-1): ticking a box or typing a value also SELECTS the node,
     // so Node detail / RFC / Generated paths reflect what you are working on.
-    [selBox, w].forEach(el => {
+    [selBox, w, opBox].forEach(el => {
       if (!el) return;
       el.addEventListener('focus', () => selectNode(node, row));
       el.addEventListener('change', () => selectNode(node, row));
@@ -10293,14 +10324,15 @@ function initV18Yang() {
   function collectFilled() {
     const out = [];
     (function walk(n) {
-      const selected = !!(n._sel && n._sel.checked);
+      const op = (n._op && n._op.value) || '';
+      const selected = !!(n._sel && n._sel.checked) || !!op;   // an operation alone selects the node
       let v = null;
       if (n._val) {
         if (n._val.type === 'checkbox') { if (n._val.checked) v = ''; }
         else if (n._val.value && n._val.value.trim() !== '') v = n._val.value.trim();
       }
       if (v === null && selected) v = '';           // selected, no value -> empty element
-      if (v !== null && !n.is_key) out.push({node: n, value: v});
+      if (v !== null && !n.is_key) out.push({node: n, value: v, op});
       (n.children || []).forEach(walk);
     })(currentTree || {});
     return out;
@@ -10315,7 +10347,7 @@ function initV18Yang() {
     setStatus(msg, true);
     if (typeof ncStatus === 'function') ncStatus(msg, true);
   }
-  function collectCfgs() {
+  function collectCfgs(opts) {
     if (!currentTree) { bailStatus('Load a module first (Module loader → Load module → tree).'); return null; }
     if (!treeMeta.module || !treeMeta.namespace) {
       bailStatus('Module metadata missing — reload the module.');
@@ -10357,8 +10389,13 @@ function initV18Yang() {
       const arr = conds.get(anc);
       if (!arr.includes(cond)) arr.push(cond);
     });
-    listConds = conds;                            // consumed by prefixedXpath()
-    const cfgs = filled.map(f => ({xpath: prefixedXpath(f.node), value: f.value}));
+    // v1.82.3: edit-config must NOT get leaf values as list conditions: they turned the
+    // list predicate into [name="4" and description="..."], the key was lost and the
+    // device answered "expected tag: name, got tag: description".
+    listConds = (opts && opts.edit) ? null : conds;   // consumed by prefixedXpath()
+    const cfgs = filled.map(f => (opts && opts.edit && f.op)
+      ? {xpath: prefixedXpath(f.node), value: f.value, op: f.op}
+      : {xpath: prefixedXpath(f.node), value: f.value});
     listConds = null;
     const unkeyed = cfgs.filter(c => c.xpath.includes('{'));
     if (unkeyed.length) {
@@ -10372,7 +10409,7 @@ function initV18Yang() {
   }
 
   async function buildRpc(mode) {
-    const c = collectCfgs();
+    const c = collectCfgs({edit: mode === 'edit-config'});
     if (!c) return;
     // v1.40.0: never propose edit-config for read-only (config false) data
     if (mode === 'edit-config' && c.readOnly) {
@@ -10501,6 +10538,7 @@ function initV18Yang() {
       if (where === 'nc') document.getElementById(ncId).appendChild(el);
       else mark.parentNode.insertBefore(el, mark.nextSibling);
     });
+    if (window.syncSearchRibbon) window.syncSearchRibbon();
   }
 
   // NETCONF-YANG set/module pickers mirror Explore's (same sets, same modules)
@@ -10848,14 +10886,19 @@ function initV18Yang() {
     f.title = f.disabled ? 'edit-config carries a <config> payload, not a filter'
                          : 'subtree = XML skeleton filter. xpath = single select= expression (device must advertise :xpath).';
   }
+  function syncEditOps() {
+    document.body.classList.toggle('yt-edit', document.getElementById('yang-nc2-op').value === 'edit-config');
+  }
+  document.getElementById('yang-nc2-op').addEventListener('change', syncEditOps);
+  syncEditOps();
   document.getElementById('yang-nc2-op').addEventListener('change', syncFilterEnabled);
   document.getElementById('yang-nc2-filter').addEventListener('change', syncFilterEnabled);
   syncFilterEnabled();
 
   async function ncBuildRpc(quiet) {
-    const c = collectCfgs();
-    if (!c) return;
     const op = document.getElementById('yang-nc2-op').value;
+    const c = collectCfgs({edit: op === 'edit-config'});
+    if (!c) return;
     const target = document.getElementById('yang-nc2-target').value;
     const filterType = document.getElementById('yang-nc2-filter').value;
     if (op === 'edit-config' && c.readOnly) {
@@ -11827,11 +11870,23 @@ function initV18Yang() {
     renderSearchResults();
   }
 
+  // 1.82.6: Explore-YANG has a "Search" ribbon (box, exact, matches) like NETCONF-YANG; it hides
+  // while the search box is shown in NETCONF-YANG's own Search ribbon.
+  function syncSearchRibbon() {
+    const wrap = document.getElementById('yang-search-wrap');
+    const inp = document.getElementById('yang-tree-search');
+    if (!wrap || !inp) return;
+    const rib = wrap.closest('.ysec') || wrap;
+    rib.style.display = wrap.contains(inp) ? '' : 'none';
+  }
+  window.syncSearchRibbon = syncSearchRibbon;
   function renderSearchResults() {
     const box = document.getElementById('yang-search-results');
     if (!box) return;
-    if (!searchHits.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    syncSearchRibbon();
+    if (!searchHits.length) { box.style.display = 'none'; box.innerHTML = ''; syncSearchRibbon(); return; }
     box.style.display = 'block';
+    syncSearchRibbon();
     box.innerHTML =
       `<div style="display:flex; align-items:center; gap:8px; padding:4px 8px; background:#f1f5f9; border-bottom:1px solid #e2e8f0;">
          <b style="font-size:12px; color:#334155;">${searchHits.length} match(es)${searchHits.length >= 300 ? '+' : ''}</b>
@@ -11874,9 +11929,11 @@ function initV18Yang() {
   function parseSearchQuery(q, exact) {
     q = (q || '').trim();
     if (!q) return null;
-    if (q.startsWith('//')) return {kind: 'suffix', segs: q.slice(2).split('/').filter(Boolean)};
-    if (q.startsWith('/'))  return {kind: 'absolute', segs: q.slice(1).split('/').filter(Boolean)};
-    if (q.includes('/'))    return {kind: 'suffix', segs: q.split('/').filter(Boolean)};
+    if (q.startsWith('//')) return {kind: 'suffix', segs: q.slice(2).split('/').filter(Boolean), exact: !!exact};
+    if (q.startsWith('/'))  return {kind: 'absolute', segs: q.slice(1).split('/').filter(Boolean), exact: !!exact};
+    if (q.includes('/'))    return {kind: 'suffix', segs: q.split('/').filter(Boolean), exact: !!exact};
+    // 1.82.1: several words = every word must appear in the node's path (like the RESTCONF list search)
+    if (/\s/.test(q) && !exact) return {kind: 'words', words: q.toLowerCase().split(/\s+/).filter(Boolean)};
     return {kind: 'name', q, exact: !!exact, glob: q.includes('*')};
   }
   function pathSegsOf(node) {
@@ -11892,15 +11949,23 @@ function initV18Yang() {
       return spec.exact ? nm.toLowerCase() === spec.q.toLowerCase()
                         : nm.toLowerCase().includes(spec.q.toLowerCase());
     }
+    if (spec.kind === 'words') {
+      const hay = pathSegsOf(node).join('/').toLowerCase();
+      return spec.words.every(w => hay.includes(w));
+    }
     const segs = pathSegsOf(node), want = spec.segs;
     if (!want.length) return false;
+    // 1.82.1: a path part with no * matches as "contains" (so /interface/Giga finds
+    // GigabitEthernet); tick "exact" for a whole-name match; * still works as a glob.
+    const part = (w, s) => w.includes('*') ? globToRe(w).test(s)
+      : (spec.exact ? s.toLowerCase() === w.toLowerCase() : s.toLowerCase().includes(w.toLowerCase()));
     if (spec.kind === 'absolute') {
       if (segs.length !== want.length) return false;
-      return want.every((w, i) => globToRe(w).test(segs[i]));
+      return want.every((w, i) => part(w, segs[i]));
     }
     if (segs.length < want.length) return false;
     const tail = segs.slice(segs.length - want.length);
-    return want.every((w, i) => globToRe(w).test(tail[i]));
+    return want.every((w, i) => part(w, tail[i]));
   }
 
   function runTreeSearch() {
@@ -11930,7 +11995,7 @@ function initV18Yang() {
     searchHits = collect(spec);
     // an absolute path that matches nothing is usually a suffix the user meant
     if (!searchHits.length && spec.kind === 'absolute') {
-      const alt = {kind: 'suffix', segs: spec.segs};
+      const alt = {kind: 'suffix', segs: spec.segs, exact: spec.exact};
       const hits = collect(alt);
       if (hits.length) {
         searchHits = hits; spec = alt;
@@ -11950,6 +12015,16 @@ function initV18Yang() {
       : 'No match for ' + raw);
   }
 
+  // v1.82.5: the tree can be dragged wider/narrower (corner handle), like the other panes.
+  // Once the user sets a width, stop flex from stretching it back.
+  (function () {
+    const t = document.getElementById('yang-tree');
+    if (!t) return;
+    t.addEventListener('mouseup', () => { if (t.style.width) t.style.flex = '0 0 auto'; });
+    t.addEventListener('dblclick', (e) => {            // double-click empty corner area: back to auto width
+      if (e.target === t) { t.style.width = ''; t.style.flex = '1 1 auto'; }
+    });
+  })();
   document.getElementById('yang-tree-search').addEventListener('input', runTreeSearch);
   document.getElementById('yang-search-exact').addEventListener('change', runTreeSearch);
   document.getElementById('yang-tree-search').addEventListener('keydown', (e) => {
@@ -11984,6 +12059,7 @@ function initV18Yang() {
   document.getElementById('yang-sec-collapse').addEventListener('click', () => setAllSections(true));
   document.getElementById('yang-sec-expand').addEventListener('click', () => setAllSections(false));
   initSections();          // v1.45.0
+  if (window.syncSearchRibbon) window.syncSearchRibbon();
   initDetailToggle();
 
   // v1.47.0: if the AI stack isn't installed, disable the AI entry points and
