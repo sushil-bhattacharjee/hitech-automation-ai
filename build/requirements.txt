@@ -9,6 +9,10 @@ ncclient>=0.6.16
 netmiko>=4.4
 httpx[socks]>=0.27   # 1.78.0: [socks] for Connect VPN (SOCKS5 via ocproxy)
 
+requests>=2.32   # 1.83.3: for the Python pane (it was never listed, only expected)
+xmltodict>=0.14
+jedi>=0.19        # 1.84.0: suggestions and help in the Python editor (reads code, never runs it)
+
 # v1.15.0: optional — static lint for the Python pane (pyflakes also works)
 ruff
 

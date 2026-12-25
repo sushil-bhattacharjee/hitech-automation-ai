@@ -271,7 +271,7 @@ Left nav → **Config Mgmt → 🅰 Ansible**.
 
 **First use:** the status line shows *Ansible not installed* → click **⚙ Install / repair**.
 It creates the separate `.vansible` venv (next to the app's `.venv`, on system
-`/usr/bin/python3.13`), installs `ansible-core 2.19.3`, and installs the collections
+`/usr/bin/python3.13`), installs `ansible-core 2.22.1`, and installs the collections
 `cisco.ios`, `cisco.nxos`, `cisco.aci`, `ansible.netcommon`, `ansible.utils` together.
 Output streams live; takes a few minutes. Re-click any time to repair / update.
 

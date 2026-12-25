@@ -7,11 +7,11 @@
 #   .vansible/bin/ansible-galaxy collection install -r build/ansible-collections.yml \
 #        -p ~/.hitech_automation_ai/ansible/collections
 #
-ansible-core==2.19.3
+ansible-core==2.22.1     # needs Python 3.13 or newer
 ncclient          # connection: netconf        (IOS-XE NETCONF)
 paramiko          # connection: network_cli    (SSH)
 xmltodict         # netconf/restconf parsing helpers
 jxmlease          # netconf_get / netconf_rpc XML -> dict
-cryptography      # APIC certificate (private_key) signature auth
+cryptography<51   # APIC certificate (private_key) signature auth; 51 makes Ansible print a DSA warning at every command
 requests          # REST helpers used by several collections
 pyyaml

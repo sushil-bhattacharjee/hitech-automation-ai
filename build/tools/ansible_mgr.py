@@ -200,7 +200,7 @@ def status() -> dict:
         c = subprocess.run([_bin("ansible-galaxy"), "collection", "list", "--format", "json"],
                            capture_output=True, text=True, env=run_env(), timeout=60)
         cols = {}
-        for path, items in (json.loads(c.stdout or "{}") or {}).items():
+        for path, items in sorted((json.loads(c.stdout or "{}") or {}).items(), key=lambda x: not x[0].startswith(str(COLL_DIR))):   # the app folder first
             if "_internal" in path:
                 continue
             for name, meta in items.items():
@@ -213,10 +213,10 @@ def status() -> dict:
 
 
 def _pick_python() -> str:
-    for c in ("/usr/bin/python3.13", "/usr/bin/python3.12", "/usr/bin/python3.11"):
+    for c in ("/usr/bin/python3.13", "/usr/bin/python3.14"):
         if Path(c).exists():
             return c
-    raise AnsError("No system Python 3.11–3.13 in /usr/bin (ansible-core 2.19 needs one)")
+    raise AnsError("No Python 3.13 or 3.14 in /usr/bin (ansible-core 2.22 needs one): sudo apt install python3.13-venv")
 
 
 def setup_steps() -> list[list[str]]:
@@ -227,6 +227,8 @@ def setup_steps() -> list[list[str]]:
     steps = []
     if not (VBIN / "python").exists():
         steps.append([py, "-m", "venv", str(VENV)])
+    elif not list((VENV / "lib").glob("python3.1[3-9]")):     # made with an older Python: ansible-core 2.22 needs 3.13
+        steps.append([py, "-m", "venv", "--clear", str(VENV)])
     steps.append([str(VBIN / "python"), "-m", "pip", "install", "--upgrade", "pip"])
     steps.append([str(VBIN / "python"), "-m", "pip", "install", "-r", str(REQ_FILE)])
     steps.append([str(VBIN / "ansible-galaxy"), "collection", "install", "--upgrade",

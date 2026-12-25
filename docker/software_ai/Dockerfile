@@ -48,9 +48,12 @@ RUN pip install --no-cache-dir --upgrade pip \
 # /root/.ansible/collections, which the app searches after its own folder.
 # WITH_ANSIBLE=0 leaves it out (the Ansible page then says it is not installed).
 ARG WITH_ANSIBLE=1
+# ansible-core 2.22 needs Python 3.13; the image's own Python stays 3.11 for everything else
 COPY build/requirements-ansible.txt build/ansible-collections.yml /tmp/ansible/
 RUN if [ "$WITH_ANSIBLE" = "1" ]; then \
-        python -m venv /opt/vansible \
+        pip install --no-cache-dir uv \
+     && UV_PYTHON_INSTALL_DIR=/opt/python uv python install 3.13 \
+     && "$(UV_PYTHON_INSTALL_DIR=/opt/python uv python find --managed-python 3.13)" -m venv /opt/vansible \
      && /opt/vansible/bin/pip install --no-cache-dir -r /tmp/ansible/requirements-ansible.txt \
      && /opt/vansible/bin/ansible-galaxy collection install \
             -r /tmp/ansible/ansible-collections.yml -p /root/.ansible/collections; \

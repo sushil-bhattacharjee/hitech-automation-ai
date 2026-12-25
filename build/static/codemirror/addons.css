@@ -129,7 +129,5 @@ li.CodeMirror-hint-active {
 .hied-bar button.hied-fmt:hover { border-color: #7c3aed; color: #7c3aed; }
 .CodeMirror-hints { z-index: 10000; font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; }
 .CodeMirror-lint-tooltip { z-index: 10001; font-size: 12px; max-width: 520px; }
-body.theme-inverted .CodeMirror.hied-disabled { background: #1e293b; }
-body.theme-inverted .hied-bar button.hied-fmt { background: #1e293b; color: #e2e8f0; border-color: #334155; }
 .CodeMirror-hints .hied-hint { max-width: 760px; overflow: hidden; text-overflow: ellipsis; }
 .CodeMirror-hints .hied-req { font-weight: 600; }

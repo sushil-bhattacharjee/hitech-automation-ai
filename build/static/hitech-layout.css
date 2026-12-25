@@ -1,0 +1,208 @@
+/* 1.83.0: more vertical room. The page meets the edges, the top row is one thin line, and every
+   Config Mgmt page fills the window with fold-away ribbons (static/hitech-layout.js). */
+:root { --hdr-h: 38px; }
+header { padding:3px 12px; min-height:36px; box-shadow:none; }
+header h1 { font-size:14px; gap:8px !important; white-space:nowrap; }
+header h1 a.hx-logo { font-size:16px; }
+header .site-keys { gap:5px; }
+header .site-keys a.sk { font-size:11.5px; padding:2px 10px; white-space:nowrap; }
+header .asr-box { padding:2px 8px; width:150px; }
+header button.small { padding:3px 9px; font-size:12px; white-space:nowrap; margin:0; }
+@media (max-width:1300px) { header .asr-box { width:112px; } header .asr-box kbd { display:none; } header .site-keys a.sk { padding:2px 8px; font-size:11px; } }
+
+/* no card inside the page: flush with the menu, the top row and the window */
+.v18-section > main { padding:0; }
+.v18-section > main > .panel { border:0; border-radius:0; box-shadow:none; margin:0; padding:8px 12px; min-height:calc(100vh - var(--hdr-h)); }
+.v18-section > main > .panel.hfill { height:calc(100vh - var(--hdr-h)); min-height:0; display:flex; flex-direction:column; padding:6px 10px; overflow:hidden; }
+.hfill > .cfgmgmt-pane.active { flex:1; min-height:0; display:flex; flex-direction:column; }
+
+/* one line of controls */
+.hbar { display:flex; flex-wrap:wrap; align-items:center; gap:5px 8px; margin:0 0 5px; font-size:12.5px; flex:none; }
+.hbar select, .hbar input[type=text], .hbar input[type=number] { font-size:12.5px; padding:2px 5px; }
+.hbar button.small { padding:3px 9px; font-size:12px; margin:0 !important; }
+.hbar > b { font-size:13px; }
+.hbar .cfgmgmt-submode { margin:0; padding:2px 8px; gap:10px; font-size:12.5px; }
+.hbar .cfgmgmt-submode label { white-space:nowrap; }
+.hbar .hgap { flex:1; }
+.hinfo { position:relative; display:inline-block; }
+.hinfo > summary { list-style:none; cursor:pointer; color:#2563eb; font-size:14px; line-height:1; padding:2px 4px; }
+.hinfo > summary::-webkit-details-marker { display:none; }
+.hinfo > div { position:absolute; z-index:70; top:22px; left:0; width:min(560px,70vw); background:var(--panel,#fff); color:var(--text,#0f172a);
+               border:1px solid var(--border,#cbd5e1); border-radius:8px; padding:8px 12px; box-shadow:0 10px 30px rgba(15,23,42,.25); font-size:12.5px; line-height:1.5; }
+.hinfo.right > div { left:auto; right:0; }
+.hinfo > div p { margin:0 0 6px; max-width:none; }
+
+/* ribbons */
+.hcol { flex:1; min-height:0; display:flex; flex-direction:column; gap:4px; overflow:auto; }
+.hcol[style*="block"] { display:flex !important; }
+.hrib { flex:none; border:1px solid var(--border,#e2e8f0); border-radius:6px; min-width:0; }
+.hrib-hd { display:flex; align-items:center; gap:8px; min-height:26px; padding:1px 6px 1px 8px; cursor:pointer; user-select:none;
+           background:#eef2f8; color:#334155; font-size:12.5px; font-weight:600; border-radius:5px; }
+.hrib-hd:hover { background:#e2e8f3; }
+.hrib.open > .hrib-hd { border-radius:5px 5px 0 0; box-shadow:inset 3px 0 0 #2563eb; }
+.hrib-c { width:11px; color:#64748b; font-size:10px; }
+.hrib-x { display:flex; align-items:center; gap:10px; font-weight:400; cursor:default; }
+.hrib-x label { white-space:nowrap; margin:0 !important; }
+.hrib-sum { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:400; color:#64748b; font-size:11.5px; font-family:ui-monospace,Consolas,monospace; }
+.hrib.open > .hrib-hd .hrib-sum { visibility:hidden; }
+.hrib:not(.open) > .hrib-hd .hrib-x, .hrib:not(.open) > .hrib-hd .hied-bar { display:none; }
+.hrib-pin { border:0; background:none; cursor:pointer; font-size:12px; padding:2px 5px; border-radius:4px; opacity:.4; filter:grayscale(1); }
+.hrib-pin:hover { background:rgba(37,99,235,.12); opacity:.8; }
+.hrib-pin.on { opacity:1; filter:none; background:rgba(37,99,235,.14); }
+.hrib-hd .hied-bar { margin:0; padding:0; border:0; background:none; display:flex; align-items:center; gap:6px; font-weight:400; }
+.hrib-hd .hied-fmt { padding:1px 8px; font-size:11.5px; }
+.hrib-bd { padding:6px; min-width:0; }
+.hrib:not(.open) > .hrib-bd { display:none; }
+.hrib.fill.open { flex:1 1 0; min-height:170px; display:flex; flex-direction:column; }
+.hrib.fill > .hrib-bd { flex:1; min-height:0; padding:0; flex-direction:column; }
+.hrib.fill.open > .hrib-bd { display:flex; }
+.hstretch { flex:1 1 0 !important; min-height:0 !important; display:flex !important; flex-direction:column; width:100%; margin:0 !important; }
+.hstretch > .CodeMirror, .hstretch > pre.result-pane { flex:1 1 0; min-height:0; height:auto !important; max-height:none !important; resize:none !important; margin:0 !important; border-radius:0 0 5px 5px; }
+.hstretch > .CodeMirror .CodeMirror-scroll { min-height:0; }
+.hstretch > pre.result-pane.pane-expanded { flex:none; }
+.hrib.fill.open:has(> .hrib-bd pre.pane-expanded) { flex:none; }
+.hrib.fill > .hrib-bd > pre { flex:1; min-height:0; }
+
+/* RESTCONF: the open tab takes the space that is left */
+#rc-https-mode .rc-req-bar, #rc-https-mode .rc-subtabs { margin-bottom:4px; flex:none; }
+#rc-https-mode .rc-subtab { padding:3px 10px; font-size:13px; }
+#rc-https-mode .rc-subtab-pane { padding:0; }
+#rc-https-mode .rc-subtab-pane.active { display:contents; }                       /* its boxes and the export box are one column */
+#rc-https-mode .rc-subtab-pane.active > :not(.hrib) { flex:none; }
+#rc-https-mode .rc-subtab-pane.active > button { align-self:flex-start; }
+#rc-resp-status { margin:0 !important; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* Ansible, Terraform */
+.hfill .ans-status { flex:1; border:0; padding:0; margin:0; min-width:0; font-size:12px; gap:6px; }
+.hfill .ans-work { flex:1; min-height:0; align-items:stretch; padding:6px; gap:8px; }
+.hfill .ans-work > .ans-card { display:flex; flex-direction:column; min-height:0; }
+.hfill .ans-h { padding:4px 8px; }
+.hfill .ans-tb { padding:4px 6px; }
+.hfill .ans-tb button { padding:3px 7px; font-size:11.5px; }
+.hfill .ans-tree { flex:1; min-height:60px; max-height:none; }
+.hfill .ans-work .split-col { display:flex; flex-direction:column; min-height:0; }
+.hfill .ans-work .split-grid { flex:1; min-height:0; }
+.hfill .ans-work .split-grid > .ans-card { display:flex; flex-direction:column; min-height:0; }
+.hfill .ans-work .split-grid .CodeMirror { flex:1 1 0; height:auto !important; min-height:0; resize:none !important; }
+.hfill .ans-edhead { padding:3px 8px; }
+.hfill .ans-edhead .ans-btn { padding:3px 8px; }
+.hfill .ans-out { flex:1; min-height:0; height:auto; resize:none !important; border-radius:0 0 5px 5px; }
+.hfill .ans-runrow { padding:5px 8px; gap:8px; }
+.hfill .ans-rtabs div { padding:3px 12px; font-size:12.5px; }
+.hfill .ans-cmd { margin:0 8px 5px; padding:4px 8px; }
+.hfill .ans-tags { padding:0 8px 5px; }
+.hfill .hrib-x .ans-btn { padding:1px 8px; font-size:11.5px; }
+#cfgmgmt-pane-python #py2-split { flex:1; min-height:0; }
+#cfgmgmt-pane-python #py2-split > * { display:flex; flex-direction:column; min-height:0; }
+#cfgmgmt-pane-python #py2-split .CodeMirror { flex:1 1 0; height:auto !important; min-height:0; resize:none !important; }
+@media (max-height:820px) { .hfill .ans-work .ans-hint { display:none; } }
+
+/* CML API, NetBox API: controls on one line, the endpoints get the rest */
+.hfill .apix-top { margin:0 0 5px; align-items:center; gap:6px 10px; flex:none; }
+.hfill .apix-top label { flex-direction:row; align-items:center; }
+.hfill .apix-top select { padding:2px 6px; }
+.hfill .apix-mount { flex:1; min-height:0; overflow:auto; }
+
+@media (max-width:1500px) { header h1 > span:last-child { display:none; } }   /* the version is in the menu too */
+.hstretch > textarea { flex:1 1 0; min-height:0; height:auto !important; resize:none !important; border:0; border-radius:0 0 5px 5px; padding:8px; }
+.hfill .ans-status > * { margin:0; }
+.hr-card h4 { align-items:center; }
+@media (max-width:1300px) { header .site-keys a.sk-home { display:none; } header .asr-box { width:96px; } }   /* the logo opens the same page */
+@media (max-width:1130px) { header { flex-wrap:wrap; } }
+
+/* 1.83.1: drag bars on every box (static/hitech-size.js) */
+.hz { position:absolute; z-index:30; touch-action:none; user-select:none; display:flex; align-items:center; justify-content:center; color:#2563eb; background:rgba(37,99,235,.13); font-weight:700; line-height:1; }
+.hz:hover, .hz.on { background:rgba(37,99,235,.38); }
+.hz-box { position:relative; max-width:100%; box-sizing:border-box; }
+.hrib.hz-box.open { padding:0 10px 10px 0; }
+.hz-b { left:0; right:10px; bottom:0; height:10px; cursor:ns-resize; border-radius:0 0 0 5px; } .hz-b::after { content:"⋯"; font-size:16px; }
+.hz-r { top:0; bottom:10px; right:0; width:10px; cursor:ew-resize; border-radius:0 5px 0 0; } .hz-r::after { content:"⋮"; font-size:15px; }
+.hz-c { right:0; bottom:0; width:10px; height:10px; cursor:nwse-resize; border-radius:0 0 5px 0; background:rgba(37,99,235,.4); }
+.hrib:not(.open) > .hz { display:none; }
+.hrib.open.hz-h { flex:none; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+.hrib.open.hz-h > .hrib-hd { flex:none; }
+.hrib.open.hz-h:not(.fill) > .hrib-bd { flex:1; min-height:0; overflow:auto; }
+.hrib.fill.open { min-height:150px; } .hrib.fill.open.hz-h { min-height:0; }
+.hstretch.hz-box { padding:0 10px 10px 0; } .hstretch.hz-h { flex:none !important; min-height:0 !important; }
+.split-grid { position:relative; }
+.split-grid > .hz-g { display:flex !important; border-radius:4px; }
+.hz-gc { cursor:col-resize; } .hz-gc::after { content:"⋮"; } .hz-gr { cursor:row-resize; } .hz-gr::after { content:"⋯"; }
+.split-handle { background:rgba(37,99,235,.13); display:flex; align-items:center; justify-content:center; color:#2563eb; font-weight:700; }
+.split-handle::after { content:"⋮"; } .split-handle:hover { background:rgba(37,99,235,.38); }
+body.hz-drag { user-select:none !important; } body.hz-drag iframe { pointer-events:none; }
+
+/* 1.83.4: indent guides (static/hitech-editor.js). --ig-w: width of one step, --ig-c: one character, --ig-n: spaces before the text */
+.CodeMirror pre.CodeMirror-line.hied-ig, .CodeMirror pre.CodeMirror-line-like.hied-ig {
+  background-image:repeating-linear-gradient(to right, var(--ig-col, #cbd5e1) 0 1px, transparent 1px var(--ig-w));
+  background-repeat:no-repeat; background-origin:content-box; background-size:calc(var(--ig-n) * var(--ig-c) - 1px) 100%; }
+.CodeMirror pre.CodeMirror-line.hied-ag::before { content:""; position:absolute; top:0; bottom:0; width:2px; background:#2563eb;
+  left:calc(4px + var(--ig-a) * var(--ig-c)); pointer-events:none; }
+.hied-crumb { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#2563eb; font-size:11.5px; padding:0 10px; }
+.hrib-hd .hied-crumb { display:none; }
+
+/* 1.84.0: suggestions and help (static/hitech-smart.js) */
+.CodeMirror-hints { background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; max-height:260px; min-width:260px; max-width:min(640px,80vw); padding:3px; box-shadow:0 8px 24px rgba(15,23,42,.22); }
+.CodeMirror-hint.sm-hint { display:flex; align-items:center; gap:7px; padding:2px 7px; color:#0f172a; font-size:12.5px; line-height:1.55; }
+li.CodeMirror-hint-active.sm-hint { background:#dbeafe; color:#0f172a; }
+.sm-i { flex:none; width:14px; text-align:center; font-weight:700; } .sm-w { flex:none; max-width:420px; overflow:hidden; text-overflow:ellipsis; }
+.sm-d { margin-left:auto; padding-left:18px; min-width:0; overflow:hidden; text-overflow:ellipsis; color:#64748b; font-size:11.5px; }
+.sm-tip { position:fixed; z-index:10002; max-width:min(520px,60vw); max-height:300px; overflow:auto; padding:7px 10px; border:1px solid #cbd5e1; border-radius:6px; background:#ffffff; color:#1e293b;
+  font:12px/1.5 "JetBrains Mono",Consolas,monospace; box-shadow:0 8px 24px rgba(15,23,42,.2); overflow-wrap:break-word; }
+.sm-side { max-width:360px; } .sm-sig b { color:#1d4ed8; } .sm-err { border-left:3px solid #dc2626; } .sm-warn { border-left:3px solid #d97706; } .sm-k { color:#64748b; }
+.sm-ghost { color:#94a3b8; font-style:italic; pointer-events:none; }
+.CodeMirror-lint-mark-error, .CodeMirror-lint-mark-warning { background-image:none; text-decoration:underline wavy #dc2626 1px; text-decoration-skip-ink:none; text-underline-offset:3px; }
+.CodeMirror-lint-mark-warning { text-decoration-color:#d97706; }
+.CodeMirror-hints { max-width:min(560px,60vw); }
+.sm-w b { color:#1d4ed8; }
+li.CodeMirror-hint-active.sm-hint { background:#0a5fc4; color:#ffffff; }
+li.CodeMirror-hint-active.sm-hint .sm-w b, li.CodeMirror-hint-active.sm-hint .sm-d, li.CodeMirror-hint-active.sm-hint .sm-i { color:#ffffff !important; }
+.sm-i svg { display:block; margin:0 auto; }
+.sm-only { visibility:hidden; } li.CodeMirror-hint-active .sm-only { visibility:visible; }
+.CodeMirror-hints:has(.sm-hint) { min-width:400px; padding:0; border-radius:3px; background:#f3f3f3; }
+.CodeMirror-hints:has(.sm-hint):not(:has(.sm-fix))::after { content:"Insert (\23CE)   \00B7   Suggestions (Ctrl+Space)"; position:sticky; bottom:0; display:block; padding:2px 8px; border-top:1px solid #d4d4d4; background:#f3f3f3; color:#64748b; font:11.5px/1.6 Inter,system-ui,sans-serif; white-space:pre; }
+.CodeMirror-hint.sm-hint { border-radius:0; }
+
+/* 1.85.0: one font size for the whole app, in the top bar (static/hitech-font.js) */
+.fs-box { display:inline-flex; align-items:center; flex:none; border:1px solid #334155; border-radius:6px; overflow:hidden; background:#1e293b; }
+.fs-box button, .fs-box select { height:24px; margin:0; border:0; border-radius:0; background:transparent; color:#f1f5f9; font:600 12px/1 Inter,system-ui,sans-serif; cursor:pointer; }
+.fs-box button { padding:0 6px; } .fs-box button:hover { background:#334155; } .fs-box button:disabled { opacity:.4; cursor:default; }
+.fs-box select { width:48px; padding:0 1px; border-left:1px solid #334155; border-right:1px solid #334155; } .fs-box option { background:#1e293b; color:#f1f5f9; }
+/* text boxes, editors, outputs and answers */
+html[data-codefs] :is(.CodeMirror, pre, textarea, select[multiple], tbody[id^=rc-][id$=-rows] input, .ans-cli, .ans-cli input, .pki-mono, #rc-uri, #rc-auth-token, #rc-jq-filter, #rc-jq-savevar, #cli-int-input,
+  #xpath-x-row, #yang-gen-restconf, #yang-gen-xpath, #yang-gen-xpath-px, #yang-rc-media):not(#v18-docs-section *, #chat-history *, .apix-mount *) { font-size:var(--code-fs) !important; }
+html[data-codefs] .CodeMirror-hint.sm-hint, html[data-codefs] .sm-tip { font-size:var(--code-fs); }
+/* trees, tables and running text: everything inside grows together */
+html[data-codefs] :is(.ans-tree > *, #yang-tree > *, #yang-node-detail, #xpath-x-out > *, #v18-docs-section .panel > *, #chat-history > *, .apix-mount > *, .rc-coll-body > *) { zoom:var(--code-zoom); }
+.split-bar { white-space:nowrap; } .split-bar .split-hint { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+/* the top bar with the font size in it: the search box gives way first, then the pills */
+@media (max-width:1480px) and (min-width:1301px) { header .site-keys a.sk-home { display:none; } header .asr-box { width:100px; } header .asr-box kbd { display:none; } header .site-keys a.sk { font-size:12px; padding:2px 8px; } }
+@media (max-width:1130px) { .fs-box button, .fs-box select { height:20px; } }
+
+/* 1.86.0: one frame per box. The result's buttons are in its title bar, the text touches the frame, one scrollbar */
+.hrib-hd > .result-toolbar { position:static; opacity:1; flex:none; }
+.hrib-hd .result-btn { background:none; border-color:transparent; color:#475569; padding:3px 6px; } .hrib-hd .result-btn:hover { background:rgba(37,99,235,.14); }
+.hrib:not(.open) > .hrib-hd > .result-toolbar, .hrib.opt:has(> .hrib-bd > :is([style*="display: none"], [style*="display:none"]):only-child) { display:none; }
+.result-pane-wrap:has(> pre:is([style*="display: none"], [style*="display:none"])) > .result-toolbar { display:none; }
+.hrib:not(:has(pre[data-fmt-mode=tree])) > .hrib-hd .rt-fold, .result-pane-wrap:not(:has(> pre[data-fmt-mode=tree])) > .result-toolbar .rt-fold { display:none; }
+.hrib-x { min-width:0; } .hrib.open > .hrib-hd { flex-wrap:wrap; }
+.hrib.open > .hrib-hd .hrib-sum { flex:1 1 0; } .hrib-x .rc-export-tab, .hrib-x button.small { margin:0; padding:2px 9px; font-size:12px; }
+.hstretch > .CodeMirror, .hstretch > pre.result-pane, .hstretch > textarea, .hrib .ans-out { border:0; border-radius:0 0 0 5px !important; }
+.hrib.one > .hrib-bd { padding:0; } .hrib.one > .hrib-bd pre.result-pane { margin:0; border-radius:0 0 0 5px; }
+.hrib:not(.fill) > .hrib-bd pre.result-pane { resize:none; max-height:45vh; overflow:auto; }
+.hrib.hz-h:not(.fill) > .hrib-bd pre.result-pane, .hrib:not(.fill) > .hrib-bd pre.result-pane.pane-expanded { max-height:none; overflow:visible; }                /* the box itself scrolls */
+.hrib.one:not(.fill) > .hrib-bd > .input-copy-wrap > textarea { display:block; width:100%; border:0; margin:0; padding:6px 8px; resize:none; }
+.hrib.one.hz-h:not(.fill) > .hrib-bd { display:flex; flex-direction:column; } .hrib.one.hz-h > .hrib-bd > .input-copy-wrap { flex:1; min-height:0; display:flex; } .hrib.one.hz-h > .hrib-bd > .input-copy-wrap > textarea { height:100%; }
+#rc-jq-bar { margin:0 !important; padding:0 !important; border:0 !important; }
+.hrib.hz-box.open { padding:0 7px 7px 0; } .hz-b { right:7px; height:7px; } .hz-b::after { font-size:12px; } .hz-r { bottom:7px; width:7px; } .hz-r::after { font-size:12px; } .hz-c { width:7px; height:7px; }
+.hz-b, .hz-r { background:#eef2f8; } .hz-b:hover, .hz-b.on, .hz-r:hover, .hz-r.on { background:rgba(37,99,235,.38); }
+
+.hrib.fill.open:has(> .hrib-bd pre.pane-expanded) { height:auto !important; } .hrib.fill.open:has(> .hrib-bd pre.pane-expanded) > .hrib-bd, .hstretch:has(> pre.pane-expanded) { flex:none !important; }   /* ⤢: as tall as the answer */
+
+/* find in a response: the count is beside the text you type, never under the buttons */
+.rc-find-box { display:flex; flex:none; flex-wrap:wrap; gap:6px; align-items:center; padding:4px 8px; background:#0b1220; color:#cbd5e1; border-bottom:1px solid #334155; font-size:12.5px; }
+.result-pane-wrap:has(> .result-toolbar) > .rc-find-box { padding-right:180px; }
+.rc-find-box .rc-find-q { flex:0 1 340px; min-width:110px; margin:0; padding:3px 7px; font-size:13px; } .rc-find-box label { white-space:nowrap; margin:0; } .rc-find-box input[type=checkbox] { vertical-align:-2px; margin:0 2px 0 0; }
+.rc-find-count { min-width:58px; padding:1px 8px; border-radius:10px; background:#1e293b; color:#f1f5f9; font-weight:700; text-align:center; white-space:nowrap; } .rc-find-count.none { background:#7f1d1d; color:#ffffff; }
+
+/* the font size of the top bar also for the formatted answers (their rows had a size of their own), and for what you type in find */
+html[data-codefs] pre .fmt-view, html[data-codefs] pre .ans-dim, html[data-codefs] .rc-find-box, html[data-codefs] .rc-find-box .rc-find-q { font-size:var(--code-fs) !important; }

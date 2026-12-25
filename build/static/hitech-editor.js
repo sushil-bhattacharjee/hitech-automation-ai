@@ -244,7 +244,10 @@
       const d = await r.json();
       return (d.issues || []).filter((x) => (!x.file || x.file === cur) && !/^I\d/.test(x.code || '')).map((x) => {   // import order: not an error
         const sev = /^(F401|F841|E7\d\d|E4\d\d|W)/.test(x.code || '') ? 'warning' : 'error';
-        return mark((x.line || 1) - 1, (x.col || 1) - 1, 'Python ' + (x.code ? x.code + ': ' : '') + x.message, sev, text);
+        const o = mark((x.line || 1) - 1, (x.col || 1) - 1, 'Python ' + (x.code ? x.code + ': ' : '') + x.message, x.code === 'import' ? 'warning' : sev, text);
+        if (x.end > x.col) o.to = CM.Pos(o.from.line, x.end - 1);
+        if (x.fix) o.fix = { title: x.fix.title, edits: x.fix.edits.map((e) => ({ text: e.text, from: CM.Pos(e.line - 1, e.col - 1), to: CM.Pos(e.end_line - 1, e.end_col - 1) })) };
+        return o;
       });
     } catch (e) { return []; }
   }
@@ -267,6 +270,7 @@
         { regex: /0x[a-f\d]+|[-+]?(?:\.\d+|\d+\.?\d*)(?:e[-+]?\d+)?/i, token: 'number' },
         { regex: /[A-Za-z_][\w-]*(?=\s*=)/, token: 'attribute' },
         { regex: /[A-Za-z_][\w-]*(?=\s*\()/, token: 'builtin' },
+        { regex: /[A-Za-z_][\w-]*/, token: null },          // a whole name: no "in" inside main
         { regex: /[{[(]/, indent: true }, { regex: /[}\])]/, dedent: true },
       ],
       comment: [{ regex: /.*?\*\//, token: 'comment', next: 'start' }, { regex: /.*/, token: 'comment' }],
@@ -300,14 +304,17 @@
       if (lang === 'json') res = lintJSON(text);
       else if (lang === 'xml') res = lintXML(text);
       else if (lang === 'yaml') res = lintYAML(text, false);
-      else if (lang === 'ansible') res = lintYAML(text, true).concat(/\{%/.test(text) ? lintJinja(text) : []);
+      else if (lang === 'ansible') res = lintYAML(text, true).concat(/\{%|\{\{/.test(text) ? lintJinja(text) : []);
       else if (lang === 'jinja') res = lintJinja(text);
       else if (lang === 'jinja-xml') { res = lintJinja(text); if (!res.length) res = lintXML(text.replace(/\{%[\s\S]*?%\}|\{#[\s\S]*?#\}/g, blank)); }
       else if (lang === 'hcl') res = lintHCL(text);
       else if (lang === 'python') res = await lintPython(text, ed);
+      if (window.HiSmart) res = res.concat(HiSmart.lint(lang, text, ed));   // 1.84.0
     } catch (e) { res = []; }
     if (cm.getValue() !== text) return new Promise(() => {});   // text changed meanwhile: a newer check follows
     if (ed.external && ed.external.text === text) res = res.concat(ed.external.items);
+    res.forEach((x) => { if (x.fix && !/Ctrl\+\. fixes/.test(x.message)) x.message += '  (Ctrl+. fixes it)'; });
+    ed.issues = res;
     if (ed.status) {
       const errs = res.filter((x) => x.severity === 'error').length, warns = res.length - errs;
       ed.status.textContent = !text.trim() || lang === 'text' ? '' :
@@ -323,8 +330,9 @@
     const text = cm.getValue();
     const mode = MODES[effectiveLang(ed, text)] || null;
     cm.setOption('mode', mode);
+    cm.getWrapperElement().classList.toggle('hied-yaml', ['yaml', 'ansible'].includes(effectiveLang(ed, text)));   // for the dark theme
+    cm.setOption('gutters', lang === 'text' ? ['CodeMirror-linenumbers'] : ['CodeMirror-lint-markers', 'CodeMirror-linenumbers']);   // before lint, which looks if the gutter is there
     cm.setOption('lint', lang === 'text' ? false : { getAnnotations: annotations, delay: lang === 'python' ? 900 : 350 });
-    cm.setOption('gutters', lang === 'text' ? ['CodeMirror-linenumbers'] : ['CodeMirror-lint-markers', 'CodeMirror-linenumbers']);
     cm.setOption('indentUnit', lang === 'python' ? 4 : 2);
     if (lang === 'hcl') tfSchema();
     if (ed.fmtBtn) ed.fmtBtn.style.display = ['json', 'payload', 'vars', 'xml', 'yaml', 'ansible', 'python', 'hcl', 'jinja', 'jinja-xml'].includes(lang) && !ed.opts.noFormat ? '' : 'none';
@@ -522,11 +530,12 @@
   function toolbar(cm, ed) {
     const bar = document.createElement('div');
     bar.className = 'hied-bar';
-    bar.innerHTML = '<span class="hied-status"></span><span style="flex:1"></span>' +
+    bar.innerHTML = '<span class="hied-status"></span><span class="hied-crumb" style="flex:1"></span>' +
       '<button type="button" class="hied-fmt" title="Fix layout: JSON / XML pretty-print, Python ruff format, Terraform fmt, YAML tabs + trailing spaces">✨ Format</button>' +
       '<span class="hied-msg"></span>';
     ed.status = bar.querySelector('.hied-status');
     ed.fmtBtn = bar.querySelector('.hied-fmt');
+    ed.crumb = bar.querySelector('.hied-crumb');
     const msg = bar.querySelector('.hied-msg');
     ed.fmtBtn.onclick = async () => {
       const r = await format(cm);
@@ -543,11 +552,109 @@
         Tab: (c) => c.somethingSelected() ? c.indentSelection('add') : c.replaceSelection(' '.repeat(c.getOption('indentUnit')), 'end'),
         'Shift-Tab': (c) => c.indentSelection('subtract'),
         'Ctrl-Space': (c) => c.showHint({ hint, completeSingle: false }),
+        'Ctrl-/': toggleComment, 'Cmd-/': toggleComment,
       },
     };
   }
+  // 1.83.2: Ctrl+/ (Mac: Cmd+/) comments the selected lines, or the line you are on; again = removes the comments
+  function toggleComment(c) {
+    const ed = c._hied; if (!ed || c.getOption('readOnly')) return;
+    const lang = effectiveLang(ed, c.getValue());
+    if (lang === 'json') return;                                              // JSON has no comments
+    const [a, z] = lang === 'xml' || lang === 'jinja-xml' ? ['<!--', '-->'] : lang === 'jinja' ? ['{#', '#}'] : ['#', ''];
+    const nums = new Set();
+    c.listSelections().forEach((s) => {
+      const from = s.from(), to = s.to();
+      for (let n = from.line; n <= to.line; n++) if (n === from.line || n < to.line || to.ch > 0) nums.add(n);
+    });
+    const lines = [...nums].sort((x, y) => x - y).map((n) => ({ n, t: c.getLine(n) })).filter((l) => l.t.trim() || nums.size === 1);
+    const is = (t) => { const x = t.trim(); return x.startsWith(a) && x.endsWith(z); };
+    const off = lines.length && lines.every((l) => is(l.t));
+    const ind = Math.min(...lines.map((l) => l.t.length - l.t.trimStart().length));
+    c.operation(() => lines.forEach(({ n, t }) => {
+      const put = (text, x, y) => c.replaceRange(text, { line: n, ch: x }, { line: n, ch: y === undefined ? x : y }, '+comment');
+      if (off) {
+        const end = t.trimEnd().length, st = t.indexOf(a);
+        if (z) put('', end - z.length - (t[end - z.length - 1] === ' ' && end - z.length - 1 >= st + a.length ? 1 : 0), end);
+        put('', st, st + a.length + (c.getLine(n)[st + a.length] === ' ' ? 1 : 0));
+      } else {
+        if (z) put(' ' + z, t.length);
+        put(a + ' ', ind);
+      }
+    }));
+  }
+  // 1.83.4: indent guides. A thin line per indent step, a blue one for the block the cursor is in, and under the
+  // editor the "parents" of the cursor's line (tasks › Loopback with an IP address › …)
+  const indentOf = (t) => { let n = 0; for (const ch of t) { if (ch === ' ') n++; else if (ch === '\t') n += 2 - (n % 2); else return n; } return -1; };   // -1: empty line
+  function guides(cm, ed) {
+    const wrap = cm.getWrapperElement();
+    let unit = 2, from = -1, to = -1, timer = 0;
+    const at = (n) => indentOf(cm.getLine(n));
+    const shown = (n) => {                                        // an empty line continues the lines around it
+      const d = at(n); if (d >= 0) return d;
+      let a = n - 1, b = n + 1, x = -1, y = -1;
+      while (a >= 0 && n - a < 60 && (x = at(a)) < 0) a--;
+      while (b < cm.lineCount() && b - n < 60 && (y = at(b)) < 0) b++;
+      return Math.max(0, Math.min(x, y));
+    };
+    function measure() {                                          // the step this file uses: 2 or 4
+      const base = cm.getOption('indentUnit') || 2, seen = {};
+      let prev = 0;
+      cm.eachLine(0, Math.min(cm.lineCount(), 1500), (h) => { const d = indentOf(h.text); if (d < 0) return; if (d > prev) seen[d - prev] = (seen[d - prev] || 0) + 1; prev = d; });
+      const u = seen[2] ? 2 : seen[4] ? 4 : base;
+      const w = cm.defaultCharWidth();
+      wrap.style.setProperty('--ig-w', (u * w) + 'px'); wrap.style.setProperty('--ig-c', w + 'px');
+      if (u !== unit) { unit = u; return true; }
+      return false;
+    }
+    cm.on('renderLine', (c, line, el) => {
+      const n = c.getLineNumber(line); if (n == null) return;
+      const d = shown(n);
+      el.classList.toggle('hied-ig', d > 0);
+      if (d > 0) el.style.setProperty('--ig-n', String(d));
+    });
+    function active() {
+      const n = cm.getCursor().line, lang = effectiveLang(ed, '');
+      cm.operation(() => {
+        for (let i = from; from >= 0 && i <= to && i < cm.lineCount(); i++) cm.removeLineClass(i, 'text', 'hied-ag');
+        from = to = -1;
+        const opens = at(n) >= 0 && n + 1 < cm.lineCount() && shown(n + 1) > at(n);   // on a parent line: mark its children
+        const me = shown(n);
+        let p = opens ? n : n - 1;
+        if (!opens) while (p >= 0 && (at(p) < 0 || at(p) >= me)) p--;
+        if (p >= 0 && (opens || me > 0)) {
+          const col = at(p); from = p + 1; to = from;
+          while (to < cm.lineCount() && shown(to) > col) to++;
+          to--;
+          wrap.style.setProperty('--ig-a', String(col));
+          for (let i = from; i <= to && i - from < 3000; i++) cm.addLineClass(i, 'text', 'hied-ag');
+        }
+      });
+      if (!ed.crumb) return;
+      const names = []; let d = at(n), i = n - 1;
+      if (d > 0 && ['yaml', 'ansible', 'python', 'hcl', 'json', 'vars', 'payload'].includes(lang)) {
+        for (; i >= 0 && d > 0; i--) {
+          const k = at(i); if (k < 0 || k >= d) continue;
+          const t = cm.getLine(i).trim(); if (/^(#|\/\/|[}\])])/.test(t)) continue;
+          d = k;
+          const nm = t.replace(/^(- )+/, '').replace(/^name:\s*/, '').replace(/\s+#.*$/, '').replace(/[\s:={[(|>]+$/, '').replace(/^["']|["']$/g, '');
+          if (nm) names.unshift(nm.length > 34 ? nm.slice(0, 33) + '…' : nm);
+        }
+      }
+      const say = (l, cut) => { ed.crumb.textContent = l.length ? 'under: ' + (cut ? '… › ' : '') + l.join(' › ') : ''; };
+      say(names); ed.crumb.title = ed.crumb.textContent;
+      for (let k = 1; k < names.length && ed.crumb.scrollWidth > ed.crumb.clientWidth + 1; k++) say(names.slice(k), true);   // no room: keep the nearest parents
+    }
+    const later = () => { clearTimeout(timer); timer = setTimeout(() => { measure(); cm.refresh(); active(); }, 250); };
+    cm.on('cursorActivity', active);
+    cm.on('changes', (c, chs) => { if (chs.some((x) => x.text.length > 1 || x.removed && x.removed.length > 1 || /^\s*$/.test(x.text[0]))) later(); });
+    cm.on('refresh', measure);
+    setTimeout(() => { measure(); cm.refresh(); }, 0);
+  }
   function wireCommon(cm, ed) {
-    cm.on('inputRead', (c, ch) => {
+    guides(cm, ed);
+    if (window.HiSmart) HiSmart.wire(cm, ed);              // suggestions, help, fixes: static/hitech-smart.js
+    else cm.on('inputRead', (c, ch) => {
       if (c.state.completionActive || ch.origin !== '+input') return;
       const t = ch.text.join('');
       if (/^[\w.]$/.test(t)) {
@@ -619,7 +726,7 @@
     cm._hied = ed;
     const base = baseOptions(ed.lang);
     ['matchBrackets', 'autoCloseBrackets', 'showTrailingSpace', 'styleActiveLine'].forEach((k) => cm.setOption(k, base[k]));
-    cm.setOption('extraKeys', Object.assign({}, cm.getOption('extraKeys') || {}, { 'Ctrl-Space': base.extraKeys['Ctrl-Space'] }));
+    cm.setOption('extraKeys', Object.assign({}, cm.getOption('extraKeys') || {}, { 'Ctrl-Space': base.extraKeys['Ctrl-Space'], 'Ctrl-/': toggleComment, 'Cmd-/': toggleComment }));
     const wrap = cm.getWrapperElement();
     wrap.classList.add('hied');
     if (!opts.noBar) wrap.parentNode.insertBefore(toolbar(cm, ed), wrap.nextSibling);
@@ -629,6 +736,8 @@
     return cm;
   }
   function cmOf(t) { return t && (t._hied ? t : t._hiedCm); }
+  // where the open file belongs: {kind: 'ansible' | 'terraform', project, path}, or {get: () => names}
+  function setCtx(t, ctx) { const cm = cmOf(t); if (cm) cm._hied.ctx = ctx; }
   function setLang(t, lang) { const cm = cmOf(t); if (cm) applyLang(cm, lang); }
   // results from the server (terraform validate) shown until the text changes
   function setExternal(t, items) {
@@ -638,7 +747,7 @@
     cm.performLint && cm.performLint();
   }
 
-  window.HiEd = { attach, enhance, setLang, langFor, format, setExternal, cmOf,
+  window.HiEd = { attach, enhance, setCtx, _lang: effectiveLang, _words: hint, _tf: tfSchema, setLang, langFor, format, setExternal, cmOf,
                   _lint: { json: lintJSON, xml: lintXML, yaml: lintYAML, jinja: lintJinja, hcl: lintHCL },
                   _fmt: { json: formatJSON, xml: formatXML, ws: fixWhitespace } };
 })();

@@ -101,7 +101,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.82.6"
+APP_VERSION = "hitech_automation_ai.1.86.0"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -2706,6 +2706,46 @@ async def api_python_format(req: PythonFormatRequest):
     return {"ok": True, "content": out.decode("utf-8", "replace")}
 
 
+def _ruff_fix(item: dict) -> dict:
+    """ruff's own correction, for Ctrl+. in the editor."""
+    end = item.get("end_location") or {}
+    out = {"end": end.get("column")} if end.get("row") == (item.get("location") or {}).get("row") else {}
+    f = item.get("fix") or {}
+    if f.get("edits"):
+        out["fix"] = {"title": f.get("message") or "Fix it", "edits": [
+            {"text": e.get("content") or "", "line": e["location"]["row"], "col": e["location"]["column"],
+             "end_line": e["end_location"]["row"], "end_col": e["end_location"]["column"]} for e in f["edits"]]}
+    return out
+
+
+def _smart_py_issues(files, issues) -> list:
+    """Two checks ruff does not make (tools/smart_help.py), and "did you mean" for unknown names."""
+    import difflib
+    import builtins
+    raw = [{"name": f.name, "content": f.content} for f in files]
+    try:
+        more = _smart.python_checks(raw)
+    except Exception:
+        more = []
+
+    def mean(x, word, names):
+        near = difflib.get_close_matches(word, names, n=1, cutoff=0.7)
+        if near:
+            x["message"] += f". Did you mean '{near[0]}'?"
+            x["fix"] = {"title": f"Change to '{near[0]}'", "edits": [{"text": near[0], "line": x["line"], "col": x["col"],
+                                                                     "end_line": x["line"], "end_col": x["col"] + len(word)}]}
+    for x in more:
+        have = x.pop("have", None)
+        if have:
+            mean(x, x["message"].rsplit("'", 2)[1], have)
+    for x in issues:
+        m = _py_re.match(r"Undefined name `(\w+)`", x["message"]) if x["code"] == "F821" else None
+        if m and "fix" not in x:
+            src = next((f["content"] for f in raw if f["name"] == x["file"]), "")
+            mean(x, m.group(1), _smart.py_names(src) | set(dir(builtins)))
+    return more
+
+
 @app.post("/api/python-lint")
 async def api_python_lint(req: PythonLintRequest):
     """v1.15.0: static checks on the pasted files, before running.
@@ -2746,7 +2786,9 @@ async def api_python_lint(req: PythonLintRequest):
                     "col": (item.get("location") or {}).get("column", 1),
                     "code": item.get("code") or "",
                     "message": item.get("message") or "",
+                    **_ruff_fix(item),
                 })
+            issues += _smart_py_issues(req.files, issues)       # 1.84.0
             return {"ok": True, "linter": "ruff", "issues": issues}
         except (FileNotFoundError, _json.JSONDecodeError, ModuleNotFoundError):
             pass
@@ -4449,6 +4491,7 @@ def api_ans_project_create(req: AnsProjReq):
 def api_ans_project_delete(req: AnsProjReq):
     try:
         _ans.delete_project(req.project)
+        _repo.forget("ansible", req.project)
         _audit.log_event("ansible_project_delete", project=req.project)
         return {"ok": True}
     except Exception as e:
@@ -4711,7 +4754,10 @@ def api_tf_project_create(req: TfProjReq):
 
 @app.post("/api/terraform/project/delete")
 def api_tf_project_delete(req: TfProjReq):
-    return _tf_call(lambda: _tf.delete_project(req.project), "terraform_project_delete", project=req.project)
+    def go():
+        _tf.delete_project(req.project)
+        _repo.forget("terraform", req.project)
+    return _tf_call(go, "terraform_project_delete", project=req.project)
 
 
 @app.get("/api/terraform/tree/{project}")
@@ -4831,3 +4877,102 @@ def health():
             "llm_available": LLM_AVAILABLE,
             "rag_available": RAG_AVAILABLE,
             "ai_import_error": AI_IMPORT_ERROR or None}
+
+
+# ------------------------------------------------------------------ 1.83.0: ⎇ Repo — an Ansible / Terraform project <-> GitHub or GitLab
+from tools import project_repo as _repo
+
+
+class RepoReq(BaseModel):
+    kind: str                           # "ansible" or "terraform"
+    project: str = ""
+    url: str = ""
+    branch: str = ""
+    token: str = ""
+    message: str = ""
+    take: list[str] = Field(default_factory=list)
+    allow_secrets: bool = False
+
+
+def _repo_call(req: RepoReq, event: str, fn, net: bool = True):
+    try:
+        if net and _pg.PUBLIC_MODE:
+            for h in sorted(_repo.HOSTS):
+                _pg.check_url(f"https://{h}/")
+        _audit.log_event("project_repo_" + event, kind=req.kind, project=req.project)      # no address, no token
+        return fn()
+    except (_repo.RepoError, _ans.AnsError, _tf.TfError, _pg.BlockedAddress) as e:
+        return {"ok": False, "error": str(e)}
+    except httpx.HTTPError as e:
+        return {"ok": False, "error": f"cannot reach the site: {type(e).__name__}"}
+    except Exception as e:
+        log.error("project repo %s failed: %s", event, type(e).__name__)
+        return {"ok": False, "error": f"{event} failed: {type(e).__name__}"}
+
+
+@app.get("/api/project-repo")
+def api_repo_status(kind: str, project: str = ""):
+    return _repo_call(RepoReq(kind=kind, project=project), "status", lambda: _repo.status(kind, project), net=False)
+
+
+@app.post("/api/project-repo/clone")
+def api_repo_clone(req: RepoReq):
+    return _repo_call(req, "clone", lambda: _repo.clone(req.kind, req.url, req.branch, req.project, req.token))
+
+
+@app.post("/api/project-repo/connect")
+def api_repo_connect(req: RepoReq):
+    return _repo_call(req, "connect", lambda: _repo.connect(req.kind, req.project, req.url, req.branch, req.token), net=False)
+
+
+@app.post("/api/project-repo/unlink")
+def api_repo_unlink(req: RepoReq):
+    def go():
+        _repo.forget(req.kind, req.project)
+        return {"ok": True}
+    return _repo_call(req, "unlink", go, net=False)
+
+
+@app.post("/api/project-repo/pull")
+def api_repo_pull(req: RepoReq):
+    return _repo_call(req, "pull", lambda: _repo.pull(req.kind, req.project, req.take))
+
+
+@app.post("/api/project-repo/push")
+def api_repo_push(req: RepoReq):
+    return _repo_call(req, "push", lambda: _repo.push(req.kind, req.project, req.message, req.allow_secrets))
+
+
+# ------------------------------------------------------------------ 1.84.0: help while you type (static/hitech-smart.js)
+from tools import smart_help as _smart
+
+
+class SmartPyReq(BaseModel):
+    files: list[PyFile]
+    name: str
+    line: int
+    col: int
+    what: str                           # complete, doc, signature, hover, goto
+    item: str = ""
+
+
+@app.post("/api/smart/python")
+def api_smart_python(req: SmartPyReq):
+    try:
+        return _smart.python([f.model_dump() for f in req.files], req.name, req.line, req.col, req.what, req.item)
+    except Exception as e:                                      # Jedi can stumble over half-written code: no help this time
+        log.info("smart python: %s", type(e).__name__)
+        return {"ok": False}
+
+
+@app.get("/api/smart/ansible")
+def api_smart_ansible(project: str):
+    try:
+        return _smart.ansible(project)
+    except Exception as e:
+        return _ans_err(e)
+
+
+@app.get("/api/smart/terraform")
+def api_smart_terraform(project: str, folder: str = ""):
+    return _tf_call(lambda: _smart.terraform(project, folder))

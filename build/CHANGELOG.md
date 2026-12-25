@@ -1,3 +1,81 @@
+## hitech_automation_ai.1.86.0 — 2026-12-25
+
+- **Find in a response shows its count** (`2/5`, `0/0`, red when nothing is found) beside the text you type. It was there, but
+  under the 📋 ⤢ 🔎 buttons. Enter / Shift+Enter: next / previous, Esc closes; it counts again when a new response arrives.
+- **The font size of the top bar also changes the responses** (RESTCONF, XPath, NETCONF, curl, Python): the formatted JSON and XML
+  kept 12 px.
+- **RESTCONF: no empty space above "Export request → code".** Each box starts right below the one before it, also after you made
+  a box smaller.
+- **Fewer boxes in boxes.** One frame and one scrollbar per box, thinner drag bars, and the buttons (copy, find, curl / python, …)
+  in the title bar. Response, jq filter, Response headers, Export, Body, Variables, XPath and the Netmiko script all fold and
+  can be dragged in height and width.
+
+## hitech_automation_ai.1.85.0 — 2026-12-24
+
+- **One font size for the whole app:** `A−  size  A+` in the top bar, beside Theme, so no extra height on any page.
+  10 to 28 px for the editors, suggestions, outputs and answers, the project and YANG trees, Docs and AI Chat; kept in the
+  browser. "auto" = as before.
+
+## hitech_automation_ai.1.84.0 — 2026-12-24
+
+- **The editors help while you type, like VS Code.** Python, Ansible (`.yml`), Jinja2 (`.j2`) and Terraform (`.tf`).
+  - Suggestions: modules of the installed collections with their options and choices, hosts, groups and variables of the project,
+    filters, Terraform names of the folder, and in Python every name of every library (Jedi).
+  - Checks: unknown keyword, module, option, choice, filter, host or variable; a missing option; an option at the wrong indent;
+    in Python also modules that are not installed and names that a module does not have. With "Did you mean ...?".
+  - Keys: Ctrl+Space suggestions, Ctrl+. fix, F8 next problem, F12 or Ctrl+click go to the definition (also in another file).
+    Point at a word for its help; `(` in Python shows the parameters.
+  - Code is only read, never run. `static/hitech-smart.js`, `tools/smart_help.py`, `/api/smart/*`; new package: `jedi`.
+    After an update of the Ansible collections run `tools/make_ansible_schema.py` again.
+- Enter after `- name: ...` starts the next line under `name`.
+- Runner: students' Python scripts use the Python that has netmiko, ncclient and requests (it was Ansible's Python, without netmiko).
+- The error marks beside the line numbers also show in the first file that is opened; wavy underlines keep their colour.
+
+## hitech_automation_ai.1.83.5 — 2026-12-24
+
+- **New dark theme, in the colours of VS Code.** 🌓 Theme now makes the whole app dark (before, the menu and the top row turned
+  light and the code kept its colours for white paper: dark blue on dark blue). Green keys, light blue values, blue keywords,
+  and every text is readable on its background. Made by `tools/make_dark.py`: run it again after changing colours.
+
+## hitech_automation_ai.1.83.4 — 2026-12-24
+
+- **See which line belongs under which.** Every editor (Ansible, Python, Terraform, …) shows a thin vertical line for each indent
+  step. The block the cursor is in has a blue line, and below the editor you see its parents, e.g.
+  `under: Create the loopback › tasks › Loopback with an IP address`.
+
+## hitech_automation_ai.1.83.3 — 2026-12-24
+
+- `requests` and `xmltodict` are now always installed for the Python page (they were expected but not listed).
+- Public site: the Ansible page no longer shows ⚙ Install / repair, which cannot work there.
+
+## hitech_automation_ai.1.83.2 — 2026-12-24
+
+- **Ansible: ansible-core 2.22.1** (was 2.19.3), with cisco.ios 11.7.1, cisco.nxos 13.0.0, cisco.aci 3.0.0, ansible.netcommon
+  8.8.0 and ansible.utils 6.1.1, now fixed versions so every install is the same. It needs Python 3.13 or newer. On your own machine: update,
+  then click **Ansible → ⚙ Install / repair** once; the version shows orange until then.
+- **New: Ctrl + / comments several lines.** Select lines in Python, Ansible or Terraform (or any other editor) and press
+  Ctrl + / (Mac: Cmd + /). Press it again to remove the comments. JSON has no comments, so nothing happens there.
+- Changed names in cisco.aci 3.0.0: six old `aci_l4l7_…` module names are gone (use the long names). cisco.nxos 13:
+  `nxos_route_maps` `match.metric` is a list of `value:` entries.
+
+## hitech_automation_ai.1.83.1 — 2026-12-23
+
+- **Every box can be resized again.** Drag the blue bar below a box for its height, the one at its right for its width, or the
+  corner for both. In Ansible, Terraform and Python the gaps between the project column and the split editors can be dragged
+  too. Double-click a bar for the automatic size. Sizes are remembered.
+
+## hitech_automation_ai.1.83.0 — 2026-12-23
+
+- **More vertical room on small screens.** The top row is one thin line. The "Configuration Management" title and text are
+  gone, and every page now meets the edges of the window: no frame and no gap around it. NETCONF, RESTCONF, CLI, XPath,
+  Python, Ansible, Terraform, CML API and NetBox API fill the window height.
+- **Auto-hide ribbons.** Variables, Jinja2 template, Rendered XML, Device response (and the same parts of the other pages) are
+  now thin bars. Click a bar to open it; the other large parts fold away. 📌 keeps a part open. Results open by themselves when
+  they arrive. The choice is remembered; on tall windows (900 px and more) all parts start pinned.
+- **New: ⎇ Repo in Ansible and Terraform.** Clone a GitHub or GitLab repo as a project, pull changes (files you changed are
+  kept), and push your own changes with your own token. State files, keys and files in `.gitignore` are never pushed, and lines
+  that look like a password are shown before a push.
+
 ## hitech_automation_ai.1.82.6 — 2026-12-22
 
 - **Explore-YANG: the search sits in its own fold-away ribbon.** The search box, "exact" and the match list now have their own

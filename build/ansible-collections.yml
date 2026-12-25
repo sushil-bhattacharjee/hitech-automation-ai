@@ -1,9 +1,14 @@
 # v1.50.0: collections for the Ansible page — installed all together into
-# ~/.hitech_automation_ai/ansible/collections  (latest compatible set;
-# ansible-galaxy resolves the dependencies between them).
+# ~/.hitech_automation_ai/ansible/collections  (the set of the
+# ansible 15.1.0 package, tested with ansible-core 2.22.1).
 collections:
   - name: cisco.ios          # IOS-XE: network_cli modules (ios_static_routes, ios_config, ...)
+    version: "11.7.1"
   - name: cisco.nxos         # NX-OS
+    version: "13.0.0"
   - name: cisco.aci          # APIC
+    version: "3.0.0"
   - name: ansible.netcommon  # connections: network_cli, netconf, httpapi (RESTCONF); restconf_config, netconf_config
+    version: "8.8.0"
   - name: ansible.utils
+    version: "6.1.1"
