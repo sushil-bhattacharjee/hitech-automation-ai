@@ -1,3 +1,8 @@
+## hitech_automation_ai.1.86.1 — 2026-12-26
+
+- **NETCONF-YANG shows the loading progress like Explore-YANG:** files read, the module being parsed, the seconds, and at the end
+  what was loaded (or the real error). It only said "Loading module tree…".
+
 ## hitech_automation_ai.1.86.0 — 2026-12-25
 
 - **Find in a response shows its count** (`2/5`, `0/0`, red when nothing is found) beside the text you type. It was there, but

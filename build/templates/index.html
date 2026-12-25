@@ -9811,7 +9811,10 @@ function initV18Yang() {
     return () => clearInterval(id);
   }
 
-  async function loadModuleTree(setName, file) {
+  const yangStatus = setStatus;
+  async function loadModuleTree(setName, file, alsoShow) {
+    // 1.86.1: alsoShow = the status line of the tab that asked (NETCONF-YANG): the same messages as in Explore-YANG
+    const setStatus = (m, err) => { yangStatus(m, err); if (alsoShow) alsoShow(m, err); };
     setName = setName || document.getElementById('yang-x-set').value;
     file = file || document.getElementById('yang-x-module').value;
     if (!setName || !file) { setStatus('Pick a set and a module first', true); return false; }
@@ -10563,11 +10566,8 @@ function initV18Yang() {
     const setName = document.getElementById('yang-nc2-set').value;
     const file = document.getElementById('yang-nc2-module').value;
     if (!setName || !file) { ncStatus('Pick a set and a module first', true); return; }
-    ncStatus('Loading module tree…');
     mountTree('nc');                       // mount BEFORE rendering into it
-    const ok = await loadModuleTree(setName, file);
-    ncStatus(ok ? 'Tree loaded — tick nodes / fill values, then Build RPC'
-                : 'Could not load that module — see the message above the tree.', !ok);
+    await loadModuleTree(setName, file, ncStatus);   // 1.86.1: files, module and seconds while it loads, like Explore-YANG
   });
 
   // ============ v1.46.0: interactive XML tree for the device reply ============
