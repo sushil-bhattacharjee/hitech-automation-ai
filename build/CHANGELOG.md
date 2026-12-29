@@ -1,3 +1,10 @@
+## hitech_automation_ai.1.88.2 — 2026-12-30
+
+- **NetBox token by itself**, as for APIC and CML: an Environment with `netbox`, `username` and `password` gets its API token made by
+  NetBox and saved, and renewed when NetBox refuses it (the NetBox of the lab workstation is new with every lab). For 📦 NetBox API,
+  AI Chat and `{{token}}` in RESTCONF, curl and Python. With a lab running, address and lab login are filled in: nothing to set up.
+  The lab login is only filled in for the workstation's own address. An own `token` still works.
+
 ## hitech_automation_ai.1.88.1 — 2026-12-29
 
 - **CML login by itself also with `host`:** an Environment with "cml" in its name may call the CML address `host`, as the API Explorer

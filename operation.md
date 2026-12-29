@@ -370,10 +370,10 @@ window first, also delete and wipe. CML users, groups, permissions and licensing
 
 NetBox says how the network **should** be, the device how it **is**. AI Chat (🤖 Agentic) reads both and lists the differences.
 
-1. In NetBox: your name → **API Tokens** → add a token.
-2. In 🌐 RESTCONF, Environment `netbox-env`: `netbox` = `http://<netbox>:9400`, `token` = the token. (Or `NETBOX_URL` and
-   `NETBOX_TOKEN` in the service's environment.)
-3. Check: `curl -s localhost:7071/api/netbox-agent/status` → `"connected": true`; the **● NetBox** pill is green.
+1. In 🌐 RESTCONF, Environment `netbox-env`: `netbox` = `http://<netbox>:9400`, `username` and `password`. The API token is made,
+   saved and renewed for you (1.88.2). On the public site with a running lab this is filled in already.
+   Or your own: NetBox → your name → **API Tokens**, saved as `token` (or `NETBOX_URL` and `NETBOX_TOKEN` in the service's environment).
+2. Check: `curl -s localhost:7071/api/netbox-agent/status` → `"connected": true`; the **● NetBox** pill is green.
 
 Ask: *"Does cat8Kv71 match NetBox?"*, *"What should the config of nx9K73 be? Which lines are missing?"*. Nothing in NetBox is
 changed from here, and a repair on a device waits for your Approve.

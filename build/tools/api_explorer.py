@@ -2,7 +2,8 @@
 
 The address and the login come from one of the user's Environments, never from the page:
   CML     cml / host / CML_HOST / CML_URL      username / CML_USERNAME      password / CML_PASSWORD
-  NetBox  netbox / NETBOX_URL / NETBOX_HOST    token / NETBOX_TOKEN
+  NetBox  netbox / NETBOX_URL / NETBOX_HOST    token / NETBOX_TOKEN, or username and password: then the token is made
+          with them and saved in the Environment (1.88.2)
 The OpenAPI spec is read live from that host (so it always matches its version), and every
 "Try it out" goes through /api/apix/call: the server adds the login (CML: a Bearer token from
 /api/v0/authenticate, kept 20 min; NetBox: its API token) and sends the request on.
@@ -12,6 +13,7 @@ call there (deregister the licence, shut the controller, lock out admin) breaks 
 """
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 from urllib.parse import urlsplit
@@ -69,10 +71,11 @@ def settings(kind: str, env_name: str) -> dict:
     else:
         base = _first(vals, "netbox", "NETBOX_URL", "NETBOX_HOST")
         tok = _first(vals, "token", "NETBOX_TOKEN")
-        if not (base and tok):
+        user, pwd = _first(vals, "username", "NETBOX_USERNAME"), _first(vals, "password", "NETBOX_PASSWORD")
+        if not (base and (tok or (user and pwd))):
             raise ExplorerError(400, f"Environment {env_name!r} needs netbox (the NetBox address, e.g. "
-                                     "http://10.0.0.5:9400) and token")
-        out = {"base": base, "token": tok}
+                                     "http://10.0.0.5:9400) and username + password, or a token")
+        out = {"base": base, "token": tok, "user": user, "password": pwd, "env": env_name}
     if not base.startswith(("http://", "https://")):
         base = ("https://" if kind == "cml" else "http://") + base
     out["base"] = base.rstrip("/")
@@ -82,6 +85,39 @@ def settings(kind: str, env_name: str) -> dict:
 def _netbox_auth(token: str) -> str:
     # NetBox 4.5+ v2 tokens are "nbt_<key>.<secret>" (Bearer); older v1 tokens use "Token <hex>"
     return f"Bearer {token}" if token.startswith("nbt_") else f"Token {token}"
+
+
+def netbox_login(s: dict) -> str:
+    """1.88.2: a new API token from NetBox with the Environment's username and password, saved there as token.
+    NetBox on the lab workstation is new with every lab, so the token of the last lab is refused."""
+    if not (s.get("user") and s.get("password")):
+        raise ExplorerError(401, "NetBox refused the token: make a new one in NetBox (your name > API Tokens) and save it in the "
+                                 "Environment, or put username and password there, then it is made for you")
+    try:
+        with httpx.Client(verify=False, timeout=30.0) as c:
+            r = c.post(s["base"] + "/api/users/tokens/provision/", headers={"Accept": "application/json"},
+                       json={"username": s["user"], "password": s["password"], "description": "Software-Automation-AI"})
+        d = r.json() if r.status_code == 201 else {}
+    except (httpx.RequestError, ValueError) as e:
+        raise ExplorerError(502, f"{s['base']} does not answer ({type(e).__name__}): is the lab running?")
+    tok = d.get("token") or d.get("key") or ""
+    if not tok:
+        raise ExplorerError(401, f"NetBox did not make a token (HTTP {r.status_code}): check username and password in the "
+                                 f"Environment {s.get('env')!r}")
+    if d.get("version") == 2 and not tok.startswith("nbt_"):
+        tok = f"nbt_{d['key']}.{tok}"
+    s["token"] = tok
+    if s.get("env"):
+        vals = dict((_rc_store.get_environment(s["env"]) or {}).get("vars") or {})
+        name = next((k for k in vals if k.lower() in ("token", "netbox_token")), "token")
+        vals[name] = tok
+        _rc_store.save_environment(s["env"], vals)
+    return tok
+
+
+def netbox_refused(r) -> bool:
+    """NetBox does not know this token (a missing permission is also 403, but says so)."""
+    return r.status_code in (401, 403) and "token" in r.text[:300].lower()
 
 
 async def _cml_token(s: dict, fresh: bool = False) -> str:
@@ -104,6 +140,8 @@ async def _cml_token(s: dict, fresh: bool = False) -> str:
 async def auth_headers(kind: str, s: dict, fresh: bool = False) -> dict:
     if kind == "cml":
         return {"Authorization": "Bearer " + await _cml_token(s, fresh)}
+    if fresh or not s["token"]:
+        await asyncio.to_thread(netbox_login, s)
     return {"Authorization": _netbox_auth(s["token"])}
 
 
@@ -118,6 +156,9 @@ async def spec(kind: str, s: dict) -> dict:
                 if kind == "netbox":
                     h.update(await auth_headers(kind, s))
                 r = await c.get(s["base"] + p, headers=h)
+                if kind == "netbox" and netbox_refused(r) and s.get("user"):
+                    h.update(await auth_headers(kind, s, fresh=True))
+                    r = await c.get(s["base"] + p, headers=h)
             except httpx.RequestError as e:
                 raise ExplorerError(502, f"{s['base']} does not answer ({type(e).__name__}): is the lab running?")
             if r.status_code == 200:
@@ -161,7 +202,7 @@ async def call(kind: str, s: dict, method: str, url: str, headers: dict, body: b
     async with httpx.AsyncClient(verify=False, timeout=60.0) as c:
         h = {**keep, **await auth_headers(kind, s)}
         r = await c.request(method.upper(), url, headers=h, content=body)
-        if kind == "cml" and r.status_code == 401:            # token expired on the CML side
+        if (kind == "cml" and r.status_code == 401) or (kind == "netbox" and netbox_refused(r) and s.get("user")):   # token expired
             h = {**keep, **await auth_headers(kind, s, fresh=True)}
             r = await c.request(method.upper(), url, headers=h, content=body)
     return r

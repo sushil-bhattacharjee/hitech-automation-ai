@@ -1639,9 +1639,9 @@ out-octets = state/counters/out-octets</textarea>
           <p><b>NetBox</b> says how the network <b>should</b> be (intended). The device says how it <b>is</b> (actual). With
             🤖 Agentic on, AI Chat reads both and shows the differences. It only reads: nothing in NetBox is changed from here, and
             a repair on a device needs your approval as always.</p>
-          <p><b>Set it up once:</b> in NetBox click your name, then <b>API Tokens</b>, and add a token. In 🌐 RESTCONF open the
-            Environment <code>netbox-env</code> and fill in <code>netbox</code> (e.g. <code>http://10.0.0.5:9400</code>) and
-            <code>token</code>. The <b>● NetBox</b> pill in AI Chat turns green.</p>
+          <p><b>Set-up:</b> with a running lab there is nothing to do: the address and the token of your workstation's NetBox come by
+            themselves. For another NetBox, open the Environment <code>netbox-env</code> in 🌐 RESTCONF and fill in <code>netbox</code>
+            (e.g. <code>http://10.0.0.5:9400</code>) and <code>username</code> + <code>password</code>, or a <code>token</code>. The <b>● NetBox</b> pill in AI Chat turns green.</p>
           <table style="border-collapse:collapse; font-size:12.5px; margin:6px 0;">
             <tr style="background:#eef2ff;"><th style="text-align:left; padding:4px 10px;">Tool</th><th style="text-align:left; padding:4px 10px;">What it does</th></tr>
             <tr><td style="padding:3px 10px;"><code>netbox_list</code></td><td style="padding:3px 10px;">lists objects: <code>GET /api/dcim/devices/</code>, <code>/api/ipam/ip-addresses/</code> …</td></tr>
@@ -2017,7 +2017,7 @@ out-octets = state/counters/out-octets</textarea>
     <p class="apix-intro">Every endpoint of the <b>NetBox REST API</b> (DCIM, IPAM, circuits, virtualization, plugins …), read
       live from your NetBox (<code>/api/schema/</code>), with <b>Try it out</b> for create, read, update and delete. The
       address and token come from the Environment: <code>netbox</code> (e.g. <code>http://&lt;workstation&gt;:9400</code>)
-      and <code>token</code>; the <code>Authorization</code> header is added for you. NetBox runs in your workstation, so
+      and <code>username</code> + <code>password</code> (the token is made and renewed for you), or your own <code>token</code>; the <code>Authorization</code> header is added for you. NetBox runs in your workstation, so
       your lab must be running. Same calls in Python: <a href="https://netboxlabs.com/docs/sdks/pynetbox/ipam/"
       target="_blank" rel="noopener">pynetbox</a>.</p>
     <div class="apix-top">
@@ -7422,8 +7422,23 @@ async function rcEnsureCmlToken (texts) {
   note('CML token refreshed in "' + env + '" (' + keys.join(', ') + ')' +
        (exp ? ' — valid until ' + new Date(exp).toLocaleTimeString() : ''));
 }
+// 1.88.2: the same for NetBox. An Environment with netbox, username and password: the server checks the saved token and makes a new
+// one when it is missing or refused (NetBox on the workstation is new with every lab).
+async function rcEnsureNetboxToken (texts) {
+  const env = (document.getElementById('rc-env-sel') || {}).value;
+  const v = RC_ENV_VARS || {};
+  if (!env || !(v.netbox || v.NETBOX_URL || v.NETBOX_HOST) || !(v.username || v.NETBOX_USERNAME) || !(v.password || v.NETBOX_PASSWORD)) return;
+  const k = Object.keys(v).find(x => /^(netbox_)?token$/i.test(x)) || 'token';
+  if (!texts.some(t => t && new RegExp('\\{\\{\\s*' + k + '\\s*\\}\\}|\\$\\{?' + k + '\\b').test(t))) return;
+  const d = await rcStoreApi('/api/netbox-token', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ env }) });
+  if (d.ok && d.token) RC_ENV_VARS = Object.assign({}, v, { [k]: d.token });
+  const msg = d.ok ? (d.new ? 'New NetBox token made and saved in "' + env + '"' : '') : 'NetBox token: ' + (d.error || 'login failed');
+  if (msg) ['rc-env-hint', 'curl-env-hint', 'py-env-hint'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = msg; });
+}
 async function rcEnsureApicToken (texts) {
   await rcEnsureCmlToken(texts);   // 1.67.0
+  await rcEnsureNetboxToken(texts);   // 1.88.2
   const env = (document.getElementById('rc-env-sel') || {}).value;
   const v = RC_ENV_VARS || {};
   if (!env || !v.APIC_USERNAME || !v.APIC_PASSWORD || !(v.APIC_BASEURL || v.APIC_HOST)) return;

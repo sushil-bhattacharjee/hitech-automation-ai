@@ -168,13 +168,22 @@ def tool_definitions() -> list[ToolDefinition]:
 
 
 def _get(s: dict, path: str, params=None) -> dict:
-    """GET one NetBox path. The only request this module ever sends to NetBox."""
+    """GET one NetBox path. The only request this module sends to NetBox; a missing or old token is renewed with the Environment's
+    username and password (api_explorer.netbox_login, 1.88.2)."""
     import httpx
     from tools import vpn
     url = f"{s['base']}/api/{path.strip('/')}/"
+    head = lambda: {"Accept": "application/json", "Authorization": api_explorer._netbox_auth(s["token"])}
     try:
         with httpx.Client(verify=False, timeout=30.0, follow_redirects=False, **vpn.httpx_kwargs(s["base"])) as c:
-            r = c.get(url, params=params, headers={"Accept": "application/json", "Authorization": api_explorer._netbox_auth(s["token"])})
+            if not s["token"]:
+                api_explorer.netbox_login(s)
+            r = c.get(url, params=params, headers=head())
+            if api_explorer.netbox_refused(r) and s.get("user"):
+                api_explorer.netbox_login(s)
+                r = c.get(url, params=params, headers=head())
+    except api_explorer.ExplorerError as e:
+        raise NetBoxError(str(e)) from None
     except httpx.RequestError as e:
         raise NetBoxError(f"NetBox at {s['base']} does not answer ({type(e).__name__}). It runs on the lab workstation: "
                           "is the lab running?") from None
@@ -206,7 +215,7 @@ def _all(s: dict, path: str, params: dict, most: int = 1000) -> list:
 def _need() -> dict:
     s = settings()
     if not s:
-        raise NetBoxError("no NetBox is set up: put netbox (its address, e.g. http://10.0.0.5:9400) and token in the Environment netbox-env")
+        raise NetBoxError("no NetBox is set up: put netbox (its address, e.g. http://10.0.0.5:9400), username and password (or a token) in the Environment netbox-env")
     return s
 
 

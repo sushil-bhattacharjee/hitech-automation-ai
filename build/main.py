@@ -101,7 +101,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.88.1"
+APP_VERSION = "hitech_automation_ai.1.88.2"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -2330,6 +2330,35 @@ async def api_cml_token(req: ApicTokenReq):
     text = d.get("description") if isinstance(d, dict) else ""
     return {"ok": False, "error": f"CML login refused: HTTP {r.status_code} {text or ''}".strip()
             + (" — check username / password in the Environment" if r.status_code in (401, 403) else "")}
+
+
+class NetboxTokenReq(BaseModel):
+    env: str
+
+
+@app.post("/api/netbox-token")
+async def api_netbox_token(req: NetboxTokenReq):
+    """1.88.2: a working NetBox token for a run that uses {{token}}: the saved one if NetBox takes it, else a new one made with the
+    Environment's username and password and saved there. Values are never logged."""
+    import httpx
+    from tools import api_explorer as _ax
+    try:
+        s = _ax.settings("netbox", req.env)
+        if _pg.PUBLIC_MODE:
+            _pg.check_url(s["base"] + "/")
+        new = not s["token"]
+        if not new:
+            async with httpx.AsyncClient(verify=False, timeout=15.0) as c:
+                r = await c.get(s["base"] + "/api/users/config/", headers=await _ax.auth_headers("netbox", s))
+            new = _ax.netbox_refused(r)
+        if new:
+            await _ax.auth_headers("netbox", s, fresh=True)
+            _audit.log_event("netbox_token", host=s["base"].split("//", 1)[-1])
+        return {"ok": True, "token": s["token"], "new": new}
+    except (_pg.BlockedAddress, _ax.ExplorerError) as e:
+        return {"ok": False, "error": str(e)}
+    except httpx.RequestError as e:
+        return {"ok": False, "error": f"NetBox does not answer ({type(e).__name__}): is the lab running?"}
 
 
 @app.post("/api/curl-execute")
