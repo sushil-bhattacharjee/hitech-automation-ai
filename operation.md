@@ -364,5 +364,16 @@ commands on nodes, start/stop nodes and links, capture packets.
 
 In the AI chat (agent mode) ask e.g. *"Which nodes in my CML lab are stopped?"* or
 *"Run show ip route on cat8Kv71 in CML"*. Anything that changes the lab opens the approval
-window first. Delete/wipe, users and licensing are never available to the agent.
+window first, also delete and wipe. CML users, groups, permissions and licensing are never available to the agent.
 
+## NetBox in AI Chat (source of truth, 1.88.0)
+
+NetBox says how the network **should** be, the device how it **is**. AI Chat (🤖 Agentic) reads both and lists the differences.
+
+1. In NetBox: your name → **API Tokens** → add a token.
+2. In 🌐 RESTCONF, Environment `netbox-env`: `netbox` = `http://<netbox>:9400`, `token` = the token. (Or `NETBOX_URL` and
+   `NETBOX_TOKEN` in the service's environment.)
+3. Check: `curl -s localhost:7071/api/netbox-agent/status` → `"connected": true`; the **● NetBox** pill is green.
+
+Ask: *"Does cat8Kv71 match NetBox?"*, *"What should the config of nx9K73 be? Which lines are missing?"*. Nothing in NetBox is
+changed from here, and a repair on a device waits for your Approve.

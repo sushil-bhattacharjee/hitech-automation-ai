@@ -156,6 +156,9 @@ async def run_agent(
             system_prompt = (system_prompt or "") + mcp_bridge.system_hint()
     except Exception:
         log.exception("cml-mcp bridge")
+    from tools import netbox_tools          # 1.88.0: the source of truth, when a NetBox is set up
+    if netbox_tools.tool_definitions():
+        system_prompt = (system_prompt or "") + netbox_tools.HINT
     tools = get_tool_definitions()
     history: list[ChatMessage] = []
 

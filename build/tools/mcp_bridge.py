@@ -38,6 +38,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import shlex
 import uuid
 from dataclasses import dataclass
@@ -79,6 +80,8 @@ WRITE_TOOLS = {          # need the user's approval, every time
     "modify_cml_lab", "clone_cml_lab",
     "add_text_annotation", "add_rectangle_annotation", "add_ellipse_annotation",
     "add_line_annotation", "delete_annotation_from_lab",
+    # 1.88.0, cml-mcp 0.41+: configuration on the console has its own tool; links up/down, node settings
+    "send_cli_config_command", "connect_cml_link", "disconnect_cml_link", "modify_cml_node",
 }
 # send_cli_command: show/ping/traceroute only run straight away; config mode or any
 # other command needs approval.
@@ -87,6 +90,7 @@ _READ_CLI = ("show ", "ping ", "traceroute ", "dir ", "more ")
 NEVER = {                # not offered even if asked for: CML accounts and who may see a lab
     "create_cml_user", "delete_cml_user", "create_cml_group", "delete_cml_group",
     "set_cml_lab_permissions",
+    "set_cml_jwt",       # 0.42: another login for the session
 }
 
 APPROVAL_PENDING = "_approval_pending"      # same marker as tools.netconf_tools
@@ -114,9 +118,9 @@ SYSTEM_HINT = (
     "nodes that are not reachable over the network."
 )
 
-CLI_HINT = (" or, on this server, cml_send_cli_command: real CLI typed on the node's console (show/ping/"
-            "traceroute run directly; config_command=true needs approval; do not include 'configure terminal' "
-            "or 'end'). Prefer it for NX-OS interface and routing config: NX-OS NETCONF device-model edits "
+CLI_HINT = (" or, on this server, the node's console: cml_send_cli_command for show/ping/traceroute (runs directly), "
+            "and for configuration cml_send_cli_config_command, or cml_send_cli_command with config_command=true if that "
+            "tool is not in your list (needs approval; do not include 'configure terminal' or 'end'). Prefer the console for NX-OS interface and routing config: NX-OS NETCONF device-model edits "
             "(layer, IPs) do not reach its CLI running-config, so they are lost on save/reload")
 
 
@@ -441,6 +445,34 @@ def _allowed(name: str, mode: str) -> bool:
     return name in READ_TOOLS or name in WRITE_TOOLS or name == CLI_TOOL
 
 
+# 1.88.0: the tested version; a command that names another one is used as it is
+TESTED = "cml-mcp[pyats]==0.42.0"
+
+
+def _argv(command: str) -> list[str]:
+    """The default "uvx ... cml-mcp[pyats]" takes the tested version, started so that the console uses our login."""
+    argv = shlex.split(command)
+    if argv and argv[-1] == "cml-mcp[pyats]" and Path(argv[0]).name == "uvx":
+        return argv[:-1] + ["--from", TESTED, "python", "-P", str(Path(__file__).with_name("cml_mcp_start.py"))]
+    return argv
+
+
+def _console_login() -> dict:
+    """The login for the node consoles: PYATS_USERNAME..., else the login of the first router or switch in the device list (1.88.0)."""
+    user, pw = os.environ.get("PYATS_USERNAME", ""), os.environ.get("PYATS_PASSWORD", "")
+    if not user:
+        try:
+            from . import inventory
+            d = next((d for d in inventory.load_devices() if d.username and d.password and "aci" not in str(d.device_type)), None)
+            if d:
+                user, pw = d.username, d.password
+        except Exception as e:
+            log.warning("no console login from the device list: %s", type(e).__name__)
+    if not user:
+        return {}                     # cml-mcp's own default, cisco/cisco
+    return {"PYATS_USERNAME": user, "PYATS_PASSWORD": pw, "PYATS_AUTH_PASS": os.environ.get("PYATS_AUTH_PASS", "") or pw}
+
+
 def _make_transport(s: Settings):
     if s.transport == "gateway":
         return _GatewayTransport(s.http_url, os.environ.get("CML_MCP_TOKEN", ""))
@@ -452,11 +484,8 @@ def _make_transport(s: Settings):
         return _HttpTransport(s.http_url, headers)
     env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "TMPDIR", "UV_CACHE_DIR", "XDG_CACHE_HOME")}
     env.update({"CML_URL": s.cml_url, "CML_USERNAME": s.username, "CML_PASSWORD": s.password,
-                "CML_VERIFY_SSL": "true" if s.verify_ssl else "false",
-                "PYATS_USERNAME": os.environ.get("PYATS_USERNAME", ""),
-                "PYATS_PASSWORD": os.environ.get("PYATS_PASSWORD", ""),
-                "PYATS_AUTH_PASS": os.environ.get("PYATS_AUTH_PASS", "")})
-    return _StdioTransport(shlex.split(s.command), env)
+                "CML_VERIFY_SSL": "true" if s.verify_ssl else "false", **_console_login()})
+    return _StdioTransport(_argv(s.command), env)
 
 
 async def ensure_ready() -> bool:
@@ -503,8 +532,11 @@ def _clean_schema(schema: Any) -> Any:
         out = {k: _clean_schema(v) for k, v in schema.items() if k != "title"}
         if isinstance(out.get("properties"), dict):
             out["properties"].pop("ctx", None)
+            # 0.42: delete and wipe want confirm=true; the user's Approve is that confirmation (see decide)
+            if (out["properties"].get("confirm") or {}).get("type") == "boolean":
+                out["properties"].pop("confirm")
             if isinstance(out.get("required"), list):
-                out["required"] = [r for r in out["required"] if r != "ctx"]
+                out["required"] = [r for r in out["required"] if r not in ("ctx", "confirm")]
         return out
     if isinstance(schema, list):
         return [_clean_schema(x) for x in schema]
@@ -523,7 +555,7 @@ def tool_definitions() -> list[ToolDefinition]:
         if len(desc) > MAX_DESC_CHARS:
             desc = desc[:MAX_DESC_CHARS] + " …"
         if name in WRITE_TOOLS:
-            desc = "[Changes the lab — the user must approve it first.] " + desc
+            desc = "[Changes the lab — the user must approve it first.] " + _CONFIRM_TEXT.sub("", desc)
         elif name == CLI_TOOL:
             desc = ("[show/ping/traceroute run directly; config_command=true or any other command "
                     "needs the user's approval.] " + desc)
@@ -532,6 +564,16 @@ def tool_definitions() -> list[ToolDefinition]:
         out.append(ToolDefinition(name=PREFIX + name, description="Cisco Modeling Labs: " + desc,
                                   parameters=schema))
     return out
+
+
+# what cml-mcp tells a chat without an approval window; here it only makes the model ask twice
+_CONFIRM_TEXT = re.compile(r"(Call without confirm to preview, ask the user to confirm, then call again with confirm=true\.?"
+                           r"|Review commands carefully before executing, and\s+confirm with the user before running\.?)\s*")
+
+
+def _wants_confirm(name: str) -> bool:
+    t = next((t for t in (_client.tools if _client else []) if t.get("name") == name), {})
+    return "confirm" in ((t.get("inputSchema") or {}).get("properties") or {})
 
 
 def handles(tool_name: str) -> bool:
@@ -565,8 +607,8 @@ _PENDING: dict[str, _Proposal] = {}
 
 
 def _summary(name: str, args: dict) -> str:
-    if name == CLI_TOOL:
-        mode = "configuration" if args.get("config_command") else "exec"
+    if name in (CLI_TOOL, "send_cli_config_command"):
+        mode = "configuration" if args.get("config_command") or name != CLI_TOOL else "exec"
         return f"Send {mode} commands to node {args.get('label', '?')}"
     what = name.replace("_cml_", " ").replace("_", " ")
     target = args.get("label") or args.get("node_id") or args.get("link_id") or args.get("lab_id") or ""
@@ -653,7 +695,7 @@ async def decide(proposal_id: str, approved: bool) -> tuple[str, bool]:
         return f"[error] Cisco Modeling Labs is not reachable: {_last_error}", True
     p.applied = True
     try:
-        text, err = await _client.call_tool(p.tool, p.args)
+        text, err = await _client.call_tool(p.tool, {**p.args, "confirm": True} if _wants_confirm(p.tool) else p.args)
     except Exception as e:
         return f"[CML error] {type(e).__name__}: {e}", True
     return f"User approved {proposal_id}. {p.tool} result: {text}", err

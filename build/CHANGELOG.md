@@ -1,3 +1,33 @@
+## hitech_automation_ai.1.88.1 — 2026-12-29
+
+- **CML login by itself also with `host`:** an Environment with "cml" in its name may call the CML address `host`, as the API Explorer
+  already allows. Before, an expired `{{token}}` was not renewed there and the request got 401.
+
+## hitech_automation_ai.1.88.0 — 2026-12-29
+
+- **AI Chat knows NetBox, the source of truth.** With 🤖 Agentic on it compares how the network should be (NetBox) with how it is
+  (the device). Four read-only tools:
+  - `netbox_list`: devices, interfaces, IP addresses, prefixes, VLANs, cables, config contexts, changes, OSPF and BGP of
+    netbox-routing, or any other list by its path. Users, tokens, webhooks and data sources are left out.
+  - `netbox_device`: everything NetBox has about one device.
+  - `netbox_compare`: reads the interfaces and IPv4 addresses of an IOS XE or NX-OS device over RESTCONF and lists each difference:
+    missing, extra, other mask, other interface, shutdown, description, VRF.
+  - `netbox_render`: fills a Jinja2 template with the NetBox data and shows the lines missing in the running config.
+- Only GET is sent to NetBox, whatever the token allows. A repair on a device is a normal proposal with Approve. The token stays on
+  the server: it is not in an answer, the page or the audit log.
+- **Set up:** the Environment `netbox-env` (`netbox` and `token`), the same as for 📦 NetBox API; on an own installation also
+  `NETBOX_URL` and `NETBOX_TOKEN`. Without them the tools are not offered. The **● NetBox** pill in AI Chat shows if it answers.
+- 📖 Docs: how it works, and five questions to try.
+- **CML in AI Chat works with CML 2.11 again (public site).** cml-mcp 0.32.2 failed there on the list of nodes, the CML status, a lab
+  by its title and annotations. The image has 0.42.0 now, and own
+  installations start that version too. What the newer versions need:
+  - On CML 2.11, 0.42.0 lets CML type the console commands, as cisco/cisco. `tools/cml_mcp_start.py` keeps the login of `PYATS_USERNAME`.
+  - Console commands on an own installation: without `PYATS_USERNAME`, the login of the first router or switch in your device list is used.
+  - Deleting and wiping: the Approve of the user is sent as `confirm`; before, an approved delete was refused.
+  - Configuration on a node's console is the new tool `send_cli_config_command`; connect and disconnect a link, and a node's settings
+    (`modify_cml_node`) are offered too. All of them need Approve. `set_cml_jwt` is never offered.
+- Known: a Nexus (9.3) gives only one entry for a RESTCONF list without a key (`.../PhysIf-list`); ask for its parent (`.../phys-items`).
+
 ## hitech_automation_ai.1.87.2 — 2026-12-29
 
 - **Ansible export for ACI:** a request to an APIC (`/api/mo/...`, `/api/class/...`) becomes a playbook with `cisco.aci.aci_rest`,

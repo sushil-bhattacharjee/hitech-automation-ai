@@ -385,13 +385,15 @@ async def execute_tool(call: ToolCall, ctx: DeviceContext) -> tuple[str, bool]:
     if mcp_bridge.handles(call.name):
         return await mcp_bridge.execute(call.name, call.arguments or {})
 
-    # 1.86.5: Cisco APIC (ACI), read-only
+    # 1.86.5: Cisco APIC (ACI), read-only; 1.88.0: NetBox, read-only
     from .apic_tools import APIC_HANDLERS
-    if call.name in APIC_HANDLERS:
+    from .netbox_tools import NETBOX_HANDLERS
+    read_only = {**APIC_HANDLERS, **NETBOX_HANDLERS}
+    if call.name in read_only:
         try:
-            result = await APIC_HANDLERS[call.name](call.arguments or {})
+            result = await read_only[call.name](call.arguments or {})
         except Exception as e:
-            log.exception("APIC tool %s failed", call.name)
+            log.exception("tool %s failed", call.name)
             return f"[Tool execution failed: {type(e).__name__}: {e}]", True
         return result, result.startswith("[error]")
 

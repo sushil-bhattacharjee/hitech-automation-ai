@@ -101,7 +101,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.87.2"
+APP_VERSION = "hitech_automation_ai.1.88.1"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -208,7 +208,7 @@ AGENT_SYSTEM_PROMPT = (
     "RAW OUTPUT HANDLING:\n"
     "  When a tool returns text wrapped between [RAW_CLI_OUTPUT ...] / "
     "[END_RAW_CLI_OUTPUT], or [RAW_XML_OUTPUT ...] / [END_RAW_XML_OUTPUT], "
-    "or [RAW_APIC_OUTPUT ...], or [RAW_RESTCONF_OUTPUT ...] / [END_RAW_RESTCONF_OUTPUT] markers, that is "
+    "or [RAW_APIC_OUTPUT ...], [RAW_NETBOX_OUTPUT ...], or [RAW_RESTCONF_OUTPUT ...] / [END_RAW_RESTCONF_OUTPUT] markers, that is "
     "raw text from the device. Echo it back to the user inside a fenced code "
     "block VERBATIM when they ask for raw / xml / json / payload output. "
     "Otherwise you may summarise, but the raw text remains available if needed.\n"
@@ -1384,6 +1384,13 @@ async def cml_mcp_status():
     from tools import mcp_bridge
     await mcp_bridge.ensure_ready()
     return mcp_bridge.status()
+
+
+@app.get("/api/netbox-agent/status")
+async def netbox_agent_status():
+    """1.88.0: the NetBox that AI Chat reads: set up, reachable, token accepted (never the token itself)."""
+    from tools import netbox_tools
+    return await netbox_tools.status()
 
 
 @app.get("/api/agent-tools")

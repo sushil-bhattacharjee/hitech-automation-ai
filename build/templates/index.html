@@ -1633,6 +1633,32 @@ out-octets = state/counters/out-octets</textarea>
             groups and lab permissions are never offered.</p>
         </div>
       </details>
+      <!-- 1.88.0: NetBox in AI Chat -->
+      <details style="margin:10px 0;"><summary style="cursor:pointer; font-size:14px; font-weight:600; color:#2563eb;">📦 NetBox in AI Chat: does the device match the source of truth?</summary>
+        <div style="font-size:13px; color:#334155; line-height:1.6; padding:6px 0; max-width:110ch;">
+          <p><b>NetBox</b> says how the network <b>should</b> be (intended). The device says how it <b>is</b> (actual). With
+            🤖 Agentic on, AI Chat reads both and shows the differences. It only reads: nothing in NetBox is changed from here, and
+            a repair on a device needs your approval as always.</p>
+          <p><b>Set it up once:</b> in NetBox click your name, then <b>API Tokens</b>, and add a token. In 🌐 RESTCONF open the
+            Environment <code>netbox-env</code> and fill in <code>netbox</code> (e.g. <code>http://10.0.0.5:9400</code>) and
+            <code>token</code>. The <b>● NetBox</b> pill in AI Chat turns green.</p>
+          <table style="border-collapse:collapse; font-size:12.5px; margin:6px 0;">
+            <tr style="background:#eef2ff;"><th style="text-align:left; padding:4px 10px;">Tool</th><th style="text-align:left; padding:4px 10px;">What it does</th></tr>
+            <tr><td style="padding:3px 10px;"><code>netbox_list</code></td><td style="padding:3px 10px;">lists objects: <code>GET /api/dcim/devices/</code>, <code>/api/ipam/ip-addresses/</code> …</td></tr>
+            <tr><td style="padding:3px 10px;"><code>netbox_device</code></td><td style="padding:3px 10px;">everything about one device: interfaces, IPs, config context, OSPF</td></tr>
+            <tr><td style="padding:3px 10px;"><code>netbox_compare</code></td><td style="padding:3px 10px;">reads the device over RESTCONF and lists each difference to NetBox (IOS XE and NX-OS: interfaces and IPv4)</td></tr>
+            <tr><td style="padding:3px 10px;"><code>netbox_render</code></td><td style="padding:3px 10px;">fills a Jinja2 template with the NetBox data and shows the lines missing in the running config</td></tr>
+          </table>
+          <p><b>Try it</b>, one at a time:</p>
+          <ol style="margin:4px 0 8px 18px;">
+            <li><i>Which devices are in NetBox?</i></li>
+            <li><i>Does cat8Kv71 match NetBox?</i></li>
+            <li>In NetBox add 10.88.88.88/32 on a new interface Loopback888 of cat8Kv71, then ask again.</li>
+            <li><i>Make cat8Kv71 match NetBox for Loopback888.</i> You see the change and approve it. Then ask <i>Does it match now?</i></li>
+            <li><i>Render the interface config of cat8Kv71 from NetBox. What is missing on the router?</i></li>
+          </ol>
+        </div>
+      </details>
       <!-- v1.16.0 issue-5: RAG corpus browser (read-only) -->
       <details style="margin:10px 0;">
         <summary style="cursor:pointer; font-size:14px; font-weight:600; color:#2563eb;">📚 RAG corpus files</summary>
@@ -2799,6 +2825,8 @@ out-octets = state/counters/out-octets</textarea>
     </label>
     <!-- v1.51.2: Cisco Modeling Labs (cml-mcp) status — click to re-check / reconnect -->
     <span id="chat-cml-status" class="cml-pill" style="display:none;" title="Cisco Modeling Labs (cml-mcp)"><span class="cml-dot"></span> CML</span>
+    <!-- 1.88.0: NetBox (source of truth) status — click to re-check -->
+    <span id="chat-nb-status" class="cml-pill" style="display:none;" title="NetBox"><span class="cml-dot"></span> NetBox</span>
     <label style="margin-left:10px;" id="chat-compare-wrap" title="Send the same prompt to two models and compare answers">
       <input id="chat-compare-mode" type="checkbox">
       ⚖️ Compare
@@ -7366,7 +7394,9 @@ const CML_TOKEN_KEYS = ['token', 'CML_TOKEN'];
 async function rcEnsureCmlToken (texts) {
   const env = (document.getElementById('rc-env-sel') || {}).value;
   const v = RC_ENV_VARS || {};
-  if (!env || !(v.cml || v.CML_HOST || v.CML_URL) || !(v.username || v.CML_USERNAME) || !(v.password || v.CML_PASSWORD)) return;
+  // 1.88.1: the address may be called host, as in the API Explorer, when the Environment's name has "cml" in it
+  const addr = v.cml || v.CML_HOST || v.CML_URL || (/cml/i.test(env) ? v.host : '');
+  if (!env || !addr || !(v.username || v.CML_USERNAME) || !(v.password || v.CML_PASSWORD)) return;
   const keys = CML_TOKEN_KEYS.filter(k => Object.prototype.hasOwnProperty.call(v, k));
   const used = keys.filter(k => texts.some(t => t && new RegExp(
     '\\{\\{\\s*' + k + '\\s*\\}\\}|\\$\\{?' + k + '\\b').test(t)));
@@ -7376,7 +7406,7 @@ async function rcEnsureCmlToken (texts) {
     const el = document.getElementById(id); if (el) el.textContent = msg; });
   note('CML token missing or expired — logging in…');
   const d = await rcStoreApi('/api/cml-token', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ vars: v }) });
+    body: JSON.stringify({ vars: Object.assign({}, v, { cml: addr }) }) });
   if (!d.ok || !d.token) { note('CML token: ' + (d.error || 'login failed')); return; }
   const nv = Object.assign({}, v);
   keys.forEach(k => { nv[k] = d.token; });
@@ -13566,6 +13596,27 @@ function copyPlain(text, b) {
   }
   pill.addEventListener('click', check);
   check();
+  setInterval(check, 60000);
+})();
+// 1.88.0: the same for NetBox, the source of truth. Shown only when an Environment holds a NetBox address and a token.
+(function () {
+  const pill = document.getElementById('chat-nb-status');
+  if (!pill) return;
+  async function check() {
+    try {
+      const r = await fetch('/api/netbox-agent/status', { cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const s = await r.json();
+      pill.style.display = s.enabled ? '' : 'none';
+      if (!s.enabled) return;
+      pill.className = 'cml-pill ' + (s.connected ? 'ok' : 'err');
+      pill.lastChild.textContent = s.connected ? ' NetBox' : ' NetBox down';
+      pill.title = `NetBox, the source of truth: ${s.url} (${s.from})\n` +
+                   (s.connected ? `${s.devices} device(s), ${s.tools.length} read-only tools for Agentic mode` : s.error) + '\nClick to re-check';
+    } catch (e) { pill.style.display = 'none'; }
+  }
+  pill.addEventListener('click', check);
+  window.addEventListener('load', check);
   setInterval(check, 60000);
 })();
 </script>
