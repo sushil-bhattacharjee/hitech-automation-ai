@@ -610,4 +610,5 @@ async def tool_apply_restconf_change(args: dict) -> str:
 def _truncate(s: str, n: int = 12_000) -> str:
     if len(s) <= n:
         return s
-    return s[:n] + f"\n... [truncated, total length {len(s)}]"
+    return s[:n] + (f"\n[OUTPUT CUT: only the first {n} of {len(s)} characters are above; the rest is MISSING. Never guess it. "
+                    "Ask again for a narrower path or a smaller depth, or tell the user the answer is incomplete.]")

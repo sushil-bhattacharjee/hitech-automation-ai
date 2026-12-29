@@ -339,7 +339,9 @@ def _resolve_device(name: str) -> tuple[Optional[inventory.Device], str]:
 def _truncate(text: str, limit: int = MAX_CONFIG_CHARS) -> str:
     if len(text) <= limit:
         return text
-    return text[:limit] + f"\n\n... [{len(text) - limit} chars truncated]"
+    return text[:limit] + (f"\n\n[OUTPUT CUT: only the first {limit} of {len(text)} characters are above; the rest is MISSING. "
+                           "Never guess it. Ask again with a narrower filter or only the fields you need, use a show "
+                           "command, or tell the user the answer is incomplete.]")
 
 
 def _make_simple_diff(old_xml: str, new_xml: str, max_lines: int = 200) -> str:

@@ -73,15 +73,19 @@ except Exception as _e:                       # chromadb missing, etc.
 try:
     from llm_providers import (
         AnthropicProvider,
+        GoogleProvider,
         ChatMessage as ProviderChatMessage,
         OllamaProvider,
         ProviderError,
     )
+    from llm_providers.google_provider import GOOGLE_MODELS
     from llm_providers.ollama_provider import set_runtime_num_ctx  # v1.10.0 (issue-5)
     import agent as agent_mod
     LLM_AVAILABLE = True
 except Exception as _e:                       # anthropic missing, etc.
     AnthropicProvider = None
+    GoogleProvider = None
+    GOOGLE_MODELS = {}
     OllamaProvider = None
     ProviderChatMessage = None
 
@@ -101,7 +105,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.89.0"
+APP_VERSION = "hitech_automation_ai.1.90.2"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -176,6 +180,9 @@ AGENT_SYSTEM_PROMPT = (
     "  - When the user names a device (e.g. 'cat8Kv71'), ALWAYS pass it as the "
     "device_name argument. Never assume a default device.\n"
     "  - Use ONLY tool names from the registered tool list. Never invent tool names.\n"
+    "  - Facts about a device (names, IP addresses, states, numbers) come ONLY from tool results in this chat. "
+    "If a result is cut or a value is not in it, ask the device again or say it is missing. NEVER fill in or "
+    "continue a list by guessing. Give the whole list, not a part with '...'.\n"
     "  - If you have data from a previous tool call that already answers the "
     "question, USE IT — do not call more tools just to be thorough.\n"
     "  - Never call search_corpus for live device state. Use run_show_command, "
@@ -405,6 +412,7 @@ class AgentCancelRequest(BaseModel):
 # Initialize providers at module load (cheap; checks credentials)
 _ollama = OllamaProvider(url=OLLAMA_URL)
 _anthropic = AnthropicProvider()
+_google = GoogleProvider()                 # 1.90.0: gpt-oss-120b, run by Google
 
 # Cache the agent tool count for startup logging
 from tools import get_tool_definitions as _get_tools
@@ -1083,6 +1091,15 @@ async def list_all_models():
                     else "ANTHROPIC_API_KEY not set — see INSTALL.md"
                 ),
             },
+            "google": {
+                "available": _google.is_available(),
+                "models": await _google.list_models(),
+                "label": "Cloud (Google)",
+                "is_cloud": True,
+                "unavailable_reason": (
+                    "" if _google.is_available() else "GOOGLE_AI_PROJECT not set — see gpt-oss-120b.md"
+                ),
+            },
         },
     }
 
@@ -1098,6 +1115,7 @@ def chat_config():
         "rag_db_path": rag_retriever.rag_db_path() if rag_retriever else "",
         "rag_chunk_count": rag_retriever.rag_chunk_count() if rag_retriever else 0,
         "app_version": APP_VERSION,
+        "aud_per_usd": json.loads(os.environ.get("AI_CHARGE", "") or "{}").get("aud_per_usd", 0),
         "anthropic_available": _anthropic.is_available(),
     }
 
@@ -1112,6 +1130,10 @@ def _resolve_provider(model: str):
                 "See INSTALL.md for setup."
             )
         return _anthropic
+    if model in GOOGLE_MODELS:              # gpt-oss-120b; Ollama's own copy is "gpt-oss:120b"
+        if not _google.is_available():
+            raise HTTPException(401, f"{model} runs on Google, which is not set up here. See gpt-oss-120b.md.")
+        return _google
     return _ollama
 
 

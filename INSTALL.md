@@ -284,7 +284,7 @@ running app. Your `.crt` is never committed, so `git pull` keeps it.
 
 ```bash
 cd ~/hitech-automation-ai/docker
-docker compose up -d --build                     # add --build-arg WITH_AI=1 per docker/README if you want AI baked in
+docker compose up -d --build                     # with AI Chat: WITH_AI=1 docker compose up -d --build
 docker compose ps                                # STATUS should be "Up"
 ```
 
@@ -330,6 +330,10 @@ docker compose down --rmi all
 rm -rf ~/hitech-automation-ai
 rm -rf ~/.hitech_automation_ai                   # ONLY if you want state gone too
 ```
+
+---
+
+**gpt-oss-120b in AI Chat** with your own Google account: [gpt-oss-120b.md](gpt-oss-120b.md).
 
 ---
 

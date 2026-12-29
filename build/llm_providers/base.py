@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import math
+import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Optional
@@ -109,6 +112,16 @@ class ChatProvider(ABC):
         if resp.content:
             yield {"type": "delta", "text": resp.content}
         yield {"type": "done", "response": resp}
+
+    @staticmethod
+    def site_charge(model: str, input_tokens: int, output_tokens: int) -> Optional[float]:
+        """Public site: what one call is charged there, in USD (whole AUD cents, at least 1). None elsewhere."""
+        charge = json.loads(os.environ.get("AI_CHARGE", "") or "{}")
+        if model not in charge:
+            return None
+        pin, pout = charge[model]
+        aud = (input_tokens * pin + output_tokens * pout) / 1e6 * charge["aud_per_usd"]
+        return round(max(1, math.ceil(aud * 100)) / 100 / charge["aud_per_usd"], 6)
 
     def estimate_cost(self, model: str, input_tokens: int, output_tokens: int) -> Optional[float]:
         """Override in providers with paid models. Return None for free."""

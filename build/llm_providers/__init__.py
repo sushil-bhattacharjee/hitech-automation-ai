@@ -1,4 +1,4 @@
-"""LLM provider abstractions — Ollama (local) and Anthropic (cloud)."""
+"""LLM provider abstractions — Ollama (local), Anthropic and Google (cloud)."""
 
 from .base import (
     ChatMessage,
@@ -10,6 +10,7 @@ from .base import (
 )
 from .ollama_provider import OllamaProvider
 from .anthropic_provider import AnthropicProvider
+from .google_provider import GoogleProvider
 
 __all__ = [
     "ChatMessage",
@@ -20,4 +21,5 @@ __all__ = [
     "ToolDefinition",
     "OllamaProvider",
     "AnthropicProvider",
+    "GoogleProvider",
 ]

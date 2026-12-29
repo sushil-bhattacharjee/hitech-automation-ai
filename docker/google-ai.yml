@@ -1,0 +1,13 @@
+# gpt-oss-120b (run by Google) for the container: your Google sign-in, read-only, and your project.
+# Used together with docker-compose.yml, see gpt-oss-120b.md.
+services:
+  software_ai:
+    environment:
+      - GOOGLE_AI_PROJECT=${GOOGLE_AI_PROJECT:?put GOOGLE_AI_PROJECT=<your project id> in docker/.env}
+    volumes:
+      - type: bind
+        source: ${HOME}/.config/gcloud/application_default_credentials.json
+        target: /root/.config/gcloud/application_default_credentials.json
+        read_only: true
+        bind:
+          create_host_path: false

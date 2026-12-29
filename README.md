@@ -37,6 +37,7 @@ Then open `http://<host>:7071`. Add your devices in the app or in
 |---|---|
 | [INSTALL.md](INSTALL.md) | installation (Docker or systemd), troubleshooting, updates |
 | [operation.md](operation.md) | using every feature |
+| [gpt-oss-120b.md](gpt-oss-120b.md) | gpt-oss-120b in AI Chat with your own Google account, step by step |
 | [ai_architecture.md](ai_architecture.md) | how the AI assistant, agent tools and RAG fit together |
 | [build/CHANGELOG.md](build/CHANGELOG.md) | what changed in each version |
 

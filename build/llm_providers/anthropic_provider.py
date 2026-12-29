@@ -172,7 +172,7 @@ class AnthropicProvider(ChatProvider):
         )
         # Only pass temperature for models that still accept it (Opus 4.7+ rejects it)
         if not any(model.startswith(prefix) for prefix in NO_TEMPERATURE_MODELS):
-            kwargs["temperature"] = temperature
+            kwargs["extra_body"] = {"temperature": temperature}   # anthropic 1.x has no temperature argument
         if full_system:
             kwargs["system"] = full_system
         if tools:
@@ -246,7 +246,7 @@ class AnthropicProvider(ChatProvider):
             raise ProviderError("No user messages to send.", status_code=400)
         kwargs = dict(model=model, max_tokens=max_tokens, messages=chat_msgs)
         if not any(model.startswith(prefix) for prefix in NO_TEMPERATURE_MODELS):
-            kwargs["temperature"] = temperature
+            kwargs["extra_body"] = {"temperature": temperature}   # anthropic 1.x has no temperature argument
         if full_system:
             kwargs["system"] = full_system
 
@@ -288,6 +288,9 @@ class AnthropicProvider(ChatProvider):
         )}
 
     def estimate_cost(self, model: str, input_tokens: int, output_tokens: int) -> Optional[float]:
+        charged = self.site_charge(model, input_tokens, output_tokens)
+        if charged is not None:
+            return charged
         for canonical, rates in PRICING.items():
             if model.startswith(canonical):
                 input_cost  = (input_tokens  / 1_000_000) * rates["input"]

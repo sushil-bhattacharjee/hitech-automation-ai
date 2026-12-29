@@ -1,3 +1,20 @@
+## hitech_automation_ai.1.90.2 — 2026-12-30
+
+- **gpt-oss-120b with your own Google account**: step by step in `gpt-oss-120b.md`, for systemd and for Docker (new `docker/google-ai.yml`).
+  The app now also reads Google's own sign-in file (`gcloud auth application-default login`).
+
+## hitech_automation_ai.1.90.1 — 2026-12-30
+
+- Public site: one price rule for every model in AI Chat, Claude too: list price + 10 % GST at 35 % margin. The chat shows what is charged, in A$.
+- On your own machine nothing changes: you pay Anthropic or Google directly.
+
+## hitech_automation_ai.1.90.0 — 2026-12-30
+
+- **gpt-oss-120b in AI Chat**: an open model that Google runs, the lowest price in the model list; it uses the same tools and approval window as Claude. Processed in the US. On your own machine: `GOOGLE_AI_PROJECT=<project id>` and `gcloud auth login`.
+- **No guessed device data**: when a device answer is too long and gets cut, the AI is told plainly what is missing and asks again.
+- **Claude works again with the newer `anthropic` package (1.x)** on your own machine.
+- The same site menu as on every hiTech007 website: Home, CCIE, CCNP, Lab, Docs, Software-AI, Agentic-AI.
+
 ## hitech_automation_ai.1.89.0 — 2026-12-30
 
 - **AI Chat configures by NETCONF, RESTCONF or CLI (Netmiko).** Say which one you want: "configure ... using netmiko". New tool

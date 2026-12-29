@@ -366,6 +366,15 @@ In the AI chat (agent mode) ask e.g. *"Which nodes in my CML lab are stopped?"* 
 *"Run show ip route on cat8Kv71 in CML"*. Anything that changes the lab opens the approval
 window first, also delete and wipe. CML users, groups, permissions and licensing are never available to the agent.
 
+## gpt-oss-120b in AI Chat (1.90.0)
+
+Pick **gpt-oss-120b** in the model box. It is an open model that Google runs, the lowest price in the list,
+and it uses the same tools and the same approval window as Claude. The questions are processed in the US,
+so use it for lab devices only, never for customer configs. For hard tasks pick a Claude model.
+Ollama's own copy, if you have one, is called `gpt-oss:120b` (with `:`) and runs on your own machine.
+
+On your own machine, with your own Google account: [gpt-oss-120b.md](gpt-oss-120b.md), step by step.
+
 ## Configure from AI Chat: NETCONF, RESTCONF or CLI (1.89.0)
 
 Say the way in your question; without it NETCONF is used. Every change waits for **Approve**, and only for devices with `read_only: false`.

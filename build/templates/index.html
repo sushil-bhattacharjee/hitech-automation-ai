@@ -1026,13 +1026,7 @@ pre.result-pane.pane-expanded { height: auto !important; }
 <header>
   <h1 style="display:flex;align-items:center;gap:10px"><a class="hx-logo" href="https://hitech007.ai/" target="_blank" rel="noopener" title="hiTech007" aria-label="hiTech007"><span class="hb">hi</span><span class="hg">Tech</span><span class="hr">007</span></a><span class="app-sep" aria-hidden="true">|</span><span>Software-Automation-AI</span><span class="app-ver" title="Software-Automation-AI version">{{ app_version | replace('hitech_automation_ai.', 'v') }}</span></h1>
   <div style="display:flex; gap:10px; align-items:center;">
-    <nav class="site-keys" aria-label="hiTech sites">
-      <a class="sk sk-home" href="https://hitech007.ai/" target="_blank" rel="noopener">hiTech007-Home</a>
-      <a class="sk sk-theory" href="https://automation.hitech007.ai/" target="_blank" rel="noopener">CCIE-Study</a>
-      <a class="sk sk-lab" href="https://lab-automation.hitech007.ai/" target="_blank" rel="noopener">Lab</a>
-      <a class="sk sk-ccnp" href="https://ccnp-automation.hitech007.ai/" target="_blank" rel="noopener">CCNP-Study</a>
-      <a class="sk sk-docs" href="https://ccie-docs.hitech007.ai/" target="_blank" rel="noopener">CCIE Docs</a>
-    </nav>
+    <!-- hxm:start (hitech-lab-infra/tools/site-menu) --><style>.hxm{position:relative;display:flex;align-items:center;flex:none;margin:0 8px}.hxm-l{display:flex;align-items:center;gap:6px}.hxm .hxm-l a{font:800 12.5px/1 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;letter-spacing:0;color:#0d1117!important;text-decoration:none!important;white-space:nowrap;padding:6px 11px;border:0;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(13,17,23,.18)}.hxm .hxm-l a:hover{filter:brightness(1.08)}.hxm .hxm-l a:focus-visible,.hxm-b:focus-visible{outline:3px solid #58a6ff;outline-offset:2px}.hxm .hxm-l a[aria-current]{box-shadow:inset 0 0 0 2px #0d1117,0 0 0 1px #fff}.hxm .hxm-home{background:linear-gradient(90deg,#d0d7de,#ffffff)!important}.hxm .hxm-ccie{background:linear-gradient(90deg,#58a6ff,#a5d3ff)!important}.hxm .hxm-ccnp{background:linear-gradient(90deg,#39b5be,#7ee5ec)!important}.hxm .hxm-lab{background:linear-gradient(90deg,#3fb950,#7ee38d)!important}.hxm .hxm-docs{background:linear-gradient(90deg,#f0883e,#ffc66b)!important}.hxm .hxm-ai{background:linear-gradient(90deg,#b88bff,#dcc0ff)!important}.hxm .hxm-agentic{background:linear-gradient(90deg,#f778ba,#ffb3d9)!important}.hxm-b{display:none;font:700 13px/1 "Segoe UI",system-ui,sans-serif;color:#0d1117;background:linear-gradient(90deg,#d0d7de,#fff);border:1px solid #b6c0ca;border-radius:999px;padding:7px 12px;cursor:pointer}@media(max-width:1500px){.hxm-b{display:block}.hxm .hxm-l{display:none;position:absolute;top:100%;right:0;z-index:6000;flex-direction:column;align-items:stretch;gap:7px;padding:10px;background:#0f172a;border:1px solid #334155;border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.4)}.hxm .hxm-l a{padding:9px 16px;text-align:center}.hxm:hover .hxm-l,.hxm:focus-within .hxm-l{display:flex}}</style><nav class="hxm" aria-label="hiTech007 sites"><button type="button" class="hxm-b" aria-haspopup="true">Sites &#9662;</button><div class="hxm-l"><a class="hxm-home" href="https://hitech007.ai/" target="_blank" rel="noopener">Home</a><a class="hxm-ccie" href="https://automation.hitech007.ai/" target="_blank" rel="noopener">CCIE</a><a class="hxm-ccnp" href="https://ccnp-automation.hitech007.ai/" target="_blank" rel="noopener">CCNP</a><a class="hxm-lab" href="https://lab-automation.hitech007.ai/" target="_blank" rel="noopener">Lab</a><a class="hxm-docs" href="https://ccie-docs.hitech007.ai/" target="_blank" rel="noopener">Docs</a><a class="hxm-ai" href="https://software-automation.hitech007.ai/" aria-current="true">Software-AI</a><a class="hxm-agentic" href="https://agentic-ai.hitech007.ai/" target="_blank" rel="noopener">Agentic-AI</a></div></nav><!-- hxm:end -->
     <div class="asr" id="asr">
       <label class="asr-box" title="Search the whole app (press / to jump here)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3a6.5 6.5 0 0 1 5.18 10.43l5.45 5.44-1.42 1.42-5.44-5.45A6.5 6.5 0 1 1 9.5 3m0 2a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9"/></svg>
@@ -2839,7 +2833,7 @@ out-octets = state/counters/out-octets</textarea>
     <span style="font-size:11px; color:var(--muted);">(model A is the one selected above)</span>
   </div>
   <div id="chat-cloud-banner" style="display:none; padding: 6px 10px; background:#dbeafe; border-bottom:1px solid #93c5fd; color:#1e40af; font-size:12.5px;">
-    ☁️ <strong>Using cloud Claude API</strong> — data leaves your network. Use only with non-customer / personal projects.
+    ☁️ <strong id="chat-cloud-name">Using cloud Claude API</strong> — data leaves your network. Use only with non-customer / personal projects.
   </div>
 
   <!-- v1.3.3: Collapsible system status bar -->
@@ -3274,9 +3268,12 @@ function initChatResize() {
 }
 
 // Provider classification by model name
+const GOOGLE_MODELS = ['gpt-oss-120b'];      // run by Google; Ollama's own copy is gpt-oss:120b
+function isCloudModel(name) { return name.startsWith('claude-') || GOOGLE_MODELS.includes(name); }
 function classifyModel(name) {
   if (!name) return null;
   if (name.startsWith('claude-')) return { provider: 'anthropic', isCloud: true, label: 'CLOUD' };
+  if (GOOGLE_MODELS.includes(name)) return { provider: 'google', isCloud: true, label: 'CLOUD' };
   if (name.includes('embed'))     return null;  // hide embedders
   return { provider: 'ollama', isCloud: false, label: 'LOCAL' };
 }
@@ -3295,12 +3292,15 @@ function updateModelBadgeAndBanner() {
   badge.textContent = info.label;
   badge.className = 'model-badge ' + (info.isCloud ? 'cloud' : 'local');
   banner.style.display = info.isCloud ? 'block' : 'none';
+  document.getElementById('chat-cloud-name').textContent =
+    info.provider === 'google' ? 'Using gpt-oss-120b on Google Cloud (runs in the US)' : 'Using cloud Claude API';
 }
 
 async function initChatConfig() {
   try {
     const r = await fetch('/api/chat-config');
     const cfg = await r.json();
+    AUD_PER_USD = Number(cfg.aud_per_usd) || 0;
     const modelInput = document.getElementById('chat-model');
     if (modelInput && !modelInput.value) {
       // Prefer last-used model (localStorage), fallback to server default
@@ -3344,6 +3344,13 @@ async function initChatConfig() {
       if (anthropic?.available) {
         for (const m of (anthropic.models || [])) {
           opts.push(`<option value="${m}">${m} — cloud (Claude)</option>`);
+        }
+      }
+      // Then the models Google runs
+      const google = data.providers?.google;
+      if (google?.available) {
+        for (const m of (google.models || [])) {
+          opts.push(`<option value="${m}">${m} — cloud (Google), lowest price</option>`);
         }
       }
       dl.innerHTML = opts.join('');
@@ -3577,8 +3584,10 @@ function updateTokenCounter() {
 
 /* ---------- end v1.3.1 token counter ---------- */
 
+let AUD_PER_USD = 0;      // public site: show the charge in A$, as in Account; 0 = your own machine, US$
 function formatCost(usd) {
   if (usd === null || usd === undefined) return '';
+  if (AUD_PER_USD) return `A$${(usd * AUD_PER_USD).toFixed(2)}`;
   if (usd < 0.001) return `<$0.001`;
   if (usd < 0.01)  return `$${usd.toFixed(4)}`;
   return `$${usd.toFixed(3)}`;
@@ -4649,7 +4658,7 @@ function initDevicePicker() {
 function updateColdLoadIcon() {
   const icon = document.getElementById('chat-coldload-icon');
   const model = document.getElementById('chat-model').value.trim();
-  if (!icon || !model || model.startsWith('claude-')) {
+  if (!icon || !model || isCloudModel(model)) {
     if (icon) icon.style.display = 'none';
     return;
   }
@@ -4821,7 +4830,7 @@ function initAutoWarm() {
   modelInput.addEventListener('change', () => {
     if (!autoWarmCheckbox.checked) return;
     const model = modelInput.value.trim();
-    if (!model || model.startsWith('claude-')) return;   // no warming for Claude
+    if (!model || isCloudModel(model)) return;   // no warming for cloud models
     if (SYSBAR_LOADED_MODELS.some(n => n === model)) return;   // already loaded
     if (warmDebounce) clearTimeout(warmDebounce);
     warmDebounce = setTimeout(() => {
@@ -4846,7 +4855,7 @@ function initCancelButton() {
 /* Claude fallback prompt when Ollama is slow */
 let SLOW_REQUEST_PROMPT_TIMER = null;
 function startSlowRequestWatchdog(currentModel) {
-  if (currentModel.startsWith('claude-')) return;
+  if (isCloudModel(currentModel)) return;
   const fallbackEnabled = document.getElementById('sysbar-fallback-claude');
   if (!fallbackEnabled || !fallbackEnabled.checked) return;
 
@@ -4858,7 +4867,7 @@ function startSlowRequestWatchdog(currentModel) {
       `  • CPU contention with other processes\n` +
       `  • Prompt is too large for CPU inference\n\n` +
       `Would you like to CANCEL this request and retry with claude-sonnet-4-6 instead?\n\n` +
-      `(Claude responds in 5-15s for the same prompt and costs ~$0.05)`
+      `(Claude responds in 5-15s for the same prompt and costs a few cents)`
     );
     if (wantSwitch && CURRENT_REQUEST_CONTROLLER) {
       CURRENT_REQUEST_CONTROLLER.abort();
