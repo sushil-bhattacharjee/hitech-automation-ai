@@ -325,6 +325,8 @@ def _resolve_device(name: str) -> tuple[Optional[inventory.Device], str]:
             f"Configured devices: {names}. "
             f"Edit ~/.hitech_automation_ai/devices.yaml to add devices."
         )
+    if inventory.wrong_kind(d):
+        return None, inventory.wrong_kind(d)
     if not d.password:
         return None, (
             f"Device '{name}' has no password configured. "
@@ -739,7 +741,7 @@ async def tool_list_devices(args: dict) -> str:
     rows = [inventory.safe_describe(d) for d in devices]
     return "\n".join(
         f"- {r['name']}: host={r['host']} netconf_port={r['port_netconf']} ssh_port={r['port_ssh']} "
-        f"type={r['device_type']} user={r['username']} read_only={r['read_only']} "
+        f"type={r['device_type']} read_only={r['read_only']} "
         f"default={r['default']} password_ref={r['password_ref']} format={r['source_format']}"
         for r in rows
     )

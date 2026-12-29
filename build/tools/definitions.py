@@ -139,6 +139,8 @@ def get_tool_definitions() -> list[ToolDefinition]:
     """
     from .netconf_tools import get_netconf_tool_definitions
     from .restconf_tools import RESTCONF_TOOLS
+    from .apic_tools import APIC_TOOLS    # 1.86.5: ACI controller, read-only
     from . import mcp_bridge              # v1.51.0: Cisco Modeling Labs via cml-mcp (when connected)
     return (list(AGENT_TOOLS) + list(get_netconf_tool_definitions()) + list(RESTCONF_TOOLS)
+            + list(APIC_TOOLS)
             + mcp_bridge.tool_definitions())

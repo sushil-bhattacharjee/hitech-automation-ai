@@ -144,6 +144,8 @@ class Device:
 
     # Diagnostics — for the "Manage Devices" UI panel
     raw_password_ref: str = ""        # original spec string, e.g. "%ENV{VAR}"
+    raw_username_ref: str = ""
+    raw_host_ref: str = ""
     source_format: str = "flat"       # "flat" | "pyats"
 
     # Backward compat: netconf_tools.py originally read `.port`
@@ -261,7 +263,18 @@ _OS_TO_DEVICE_TYPE = {
     "iosxr":      "cisco-iosxr",
     "xr":         "cisco-iosxr",
     "junos":      "juniper-junos",
+    "aci":        "cisco-apic",        # 1.86.5: the ACI controller (REST API, no NETCONF)
+    "apic":       "cisco-apic",
 }
+APIC = "cisco-apic"
+
+
+def wrong_kind(d: "Device") -> str:
+    """'' or why this device cannot take NETCONF, RESTCONF (YANG) or CLI requests."""
+    if d.device_type != APIC:
+        return ""
+    return (f"{d.name} is an APIC: it has a REST API, not NETCONF, YANG or this CLI. Use the RESTCONF page with the "
+            "APIC Environment, Terraform, Ansible, or AI Chat (apic_list, apic_query)")
 
 
 def _parse_flat_entry(item: dict, index: int) -> Optional[Device]:
@@ -294,9 +307,16 @@ def _parse_flat_entry(item: dict, index: int) -> Optional[Device]:
         device_type=str(item.get("device_type", "cisco-iosxe")).strip(),
         read_only=bool(item.get("read_only", True)),
         default=bool(item.get("default", False)),
-        raw_password_ref=str(raw_pw),
+        raw_password_ref=str(raw_pw or ""),
+        raw_username_ref=str(item.get("username") or ""),
+        raw_host_ref=host_raw,
         source_format="flat",
     )
+
+
+def _apic_conn(conns: dict) -> str:
+    """The connection that holds the APIC's address."""
+    return next((k for k in ("https", "rest", "restconf", "apic") if isinstance(conns.get(k), dict) and conns[k].get("ip")), "https")
 
 
 def _parse_pyats_entry(name: str, item: dict) -> Optional[Device]:
@@ -315,11 +335,15 @@ def _parse_pyats_entry(name: str, item: dict) -> Optional[Device]:
     cli_conn = conns.get("cli") or {}
     nc_conn = conns.get("netconf") or {}
     rc_conn = conns.get("restconf") or {}
+    device_type = _OS_TO_DEVICE_TYPE.get(str(item.get("os", "")).strip().lower(), "cisco-iosxe")
+    if device_type == APIC:                                 # connections.https (or rest, as in rest.connector)
+        rc_conn = conns.get(_apic_conn(conns)) or {}
+        cli_conn = nc_conn = {}
 
     # Host: prefer cli.ip, fall back to netconf.ip / restconf.ip
     host_raw = cli_conn.get("ip") or nc_conn.get("ip") or rc_conn.get("ip") or ""
     if not host_raw:
-        log.warning("inventory: pyATS device %r has no connections.cli.ip / .netconf.ip / .restconf.ip, skipping", name)
+        log.warning("inventory: pyATS device %r has no connections.cli.ip / .netconf.ip / .restconf.ip (an APIC: .https.ip), skipping", name)
         return None
 
     # Ports
@@ -335,10 +359,6 @@ def _parse_pyats_entry(name: str, item: dict) -> Optional[Device]:
         port_restconf = int(rc_conn.get("port", 443))
     except (TypeError, ValueError):
         port_restconf = 443
-
-    # device_type from os field
-    os_field = str(item.get("os", "")).strip().lower()
-    device_type = _OS_TO_DEVICE_TYPE.get(os_field, "cisco-iosxe")
 
     # custom.* extras
     custom = item.get("custom") or {}
@@ -361,7 +381,9 @@ def _parse_pyats_entry(name: str, item: dict) -> Optional[Device]:
         device_type=device_type,
         read_only=read_only,
         default=is_default,
-        raw_password_ref=str(password_raw),
+        raw_password_ref=str(password_raw or ""),
+        raw_username_ref=str(username_raw or ""),
+        raw_host_ref=str(host_raw),
         source_format="pyats",
     )
 
@@ -472,7 +494,7 @@ def get_default_device() -> Optional[Device]:
     for d in devs:
         if d.default:
             return d
-    return devs[0] if devs else None
+    return next((d for d in devs if d.device_type != APIC), None)
 
 
 def list_device_names() -> list[str]:
@@ -489,7 +511,7 @@ def safe_describe(d: Device) -> dict:
         "port_restconf": d.port_restconf,            # v1.7.0
         "restconf_root": d.restconf_root,            # v1.7.0
         "restconf_verify_tls": d.restconf_verify_tls,  # v1.7.0
-        "username": d.username,
+        "username_configured": bool(d.username),     # 1.86.4: the username itself never leaves the server
         "device_type": d.device_type,
         "read_only": d.read_only,
         "default": d.default,
@@ -506,8 +528,9 @@ def safe_describe(d: Device) -> dict:
 # ----------------------------------------------------------------- #
 # v1.7.0: Inventory CRUD — used by the Manage Devices GUI panel.    #
 # Atomic file writes (via temp + rename) with .bak backups.         #
-# Always writes in FLAT format, even if the existing file was pyATS #
-# (mixing formats is not allowed — we warn before overwriting).     #
+# The file keeps its format (1.86.4). A flat file is written again as #
+# a whole; in a pyATS testbed only the lines of the one device       #
+# change: comments, %ENV{...} and the other devices stay as they are. #
 # ----------------------------------------------------------------- #
 
 def _file_is_pyats_format(path: Path) -> bool:
@@ -540,13 +563,13 @@ def _atomic_write_devices_yaml(devices: list[Device]) -> None:
         "devices": [
             {
                 "name": d.name,
-                "host": d.host,
+                "host": d.raw_host_ref or d.host,
                 "port_netconf": d.port_netconf,
                 "port_ssh": d.port_ssh,
                 "port_restconf": d.port_restconf,
                 "restconf_root": d.restconf_root,
                 "restconf_verify_tls": d.restconf_verify_tls,
-                "username": d.username,
+                "username": d.raw_username_ref or d.username,
                 "password": d.raw_password_ref or d.password,
                 "device_type": d.device_type,
                 "read_only": d.read_only,
@@ -573,55 +596,355 @@ def _atomic_write_devices_yaml(devices: list[Device]) -> None:
     log.info("inventory: wrote %d device(s) to %s (backup at %s)", len(devices), path, bak_path)
 
 
+_DEVICE_TYPE_TO_OS = {"cisco-iosxe": "iosxe", "cisco-nxos": "nxos", "cisco-iosxr": "iosxr", "juniper-junos": "junos",
+                       "cisco-apic": "aci"}
+
+
+def _pyats_item(d: Device, old: Optional[dict]) -> dict:
+    """The testbed entry of one device. `old` is its entry in the file (or None): what the form did not
+    change stays, so "%ENV{CAT8KV71}" is not replaced by the address it stands for."""
+    import copy
+    item = copy.deepcopy(old) if isinstance(old, dict) else {}
+    before = _parse_pyats_entry(d.name, item) if item else None
+
+    def sub(parent: dict, key: str) -> dict:
+        if not isinstance(parent.get(key), dict):
+            parent[key] = {}
+        return parent[key]
+
+    if before is None or before.device_type != d.device_type:
+        item["os"] = _DEVICE_TYPE_TO_OS.get(d.device_type, "iosxe")
+    if before is None:
+        if item["os"] == "aci":
+            item.update({"type": "controller", "platform": "apic"})
+        item.setdefault("type", "switch" if item["os"] == "nxos" or d.name.lower().startswith("cat9") else "router")
+    login = sub(sub(item, "credentials"), "default")
+    login["username"] = d.raw_username_ref
+    login["password"] = d.raw_password_ref
+    conns = sub(item, "connections")
+    kinds = (("cli", "ssh", d.port_ssh, before and before.port_ssh),
+             ("netconf", "netconf", d.port_netconf, before and before.port_netconf),
+             ("restconf", "https", d.port_restconf, before and before.port_restconf))
+    if d.device_type == APIC:                               # one connection: HTTPS
+        kinds = ((_apic_conn(conns), "https", d.port_restconf, before and before.port_restconf),)
+    if before is not None and (before.device_type == APIC) != (d.device_type == APIC):
+        conns.clear()                                       # another kind of device: its connections are other ones
+    for key, proto, port, was in kinds:
+        if key == "restconf" and key not in conns and port == 443:
+            continue                                        # 443 is the default: no entry needed
+        if key not in conns:
+            conns[key] = {"protocol": proto, "ip": d.raw_host_ref, "port": port}
+            continue
+        c = sub(conns, key)
+        if before is None or before.raw_host_ref != d.raw_host_ref:
+            c["ip"] = d.raw_host_ref
+        if was != port:
+            c["port"] = port
+    custom = sub(item, "custom")
+    custom["read_only"] = d.read_only
+    if d.default:
+        custom["default"] = True
+    else:
+        custom.pop("default", None)
+    if before is None or before.restconf_root != d.restconf_root:
+        if d.restconf_root != "/restconf/data":
+            custom["restconf_root"] = d.restconf_root
+        else:
+            custom.pop("restconf_root", None)
+    if d.restconf_verify_tls:
+        custom["restconf_verify_tls"] = True
+    else:
+        custom.pop("restconf_verify_tls", None)
+    return item
+
+
+def _pyats_write(changes: dict) -> None:
+    """Change devices of a pyATS testbed: {name: entry}, or {name: None} to remove it. Only their lines change."""
+    import shutil
+    import textwrap
+
+    import yaml
+    path = INVENTORY_FILE
+    text = path.read_text(encoding="utf-8")
+    data = yaml.safe_load(text) or {}
+    want = {str(k): v for k, v in data["devices"].items()}
+    for name, item in changes.items():
+        if item is None:
+            want.pop(name, None)
+        else:
+            want[name] = item
+
+    dump = lambda obj: yaml.safe_dump(obj, sort_keys=False, allow_unicode=True, default_flow_style=False, width=1000)
+    node = next(v for k, v in yaml.compose(text).value if k.value == "devices")
+    lines = text.splitlines()
+    new = None
+    if not node.flow_style and node.value and want:
+        pad = " " * node.value[0][0].start_mark.column
+        spans = {}
+        for i, (key, val) in enumerate(node.value):
+            end = node.value[i + 1][0].start_mark.line if i + 1 < len(node.value) else val.end_mark.line
+            if val.end_mark.column and i + 1 == len(node.value):
+                end += 1                                    # the file has no newline at its end
+            end = min(end, len(lines))
+            while end > key.start_mark.line + 1 and (not lines[end - 1].strip() or lines[end - 1].lstrip().startswith("#")):
+                end -= 1                                    # empty lines and comments belong to what comes next
+            spans[str(key.value)] = (key.start_mark.line, end)
+        last = max(end for _, end in spans.values())
+        edits = []
+        for name, item in changes.items():
+            block = textwrap.indent(dump({name: item}), pad).splitlines() if item is not None else []
+            if name in spans:
+                edits.append((*spans[name], block))
+            elif block:
+                edits.append((last, last, block))
+        for start, end, block in sorted(edits, key=lambda e: (e[0], e[1]), reverse=True):
+            lines[start:end] = block
+        new = "\n".join(lines) + "\n"
+        try:                                                # never write something that says anything else
+            check = yaml.safe_load(new)
+            same = {str(k): v for k, v in check["devices"].items()} == want \
+                and {k: v for k, v in check.items() if k != "devices"} == {k: v for k, v in data.items() if k != "devices"}
+        except Exception:
+            same = False
+        if not same:
+            new = None
+    if new is None:                                         # an unusual layout: write the testbed again as a whole
+        log.warning("inventory: %s written again as a whole, its comments are only in the .bak", path)
+        new = dump({**data, "devices": want})
+
+    bak = path.with_suffix(path.suffix + ".bak")
+    try:
+        shutil.copy2(path, bak)
+        bak.chmod(0o600)
+    except OSError as e:
+        log.warning("inventory: failed to back up to %s: %s", bak, e)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(new, encoding="utf-8")
+    try:
+        tmp.chmod(0o600)
+    except OSError:
+        pass
+    tmp.replace(path)
+    log.info("inventory: %s changed in the pyATS testbed %s (backup at %s)", ", ".join(changes), path, bak)
+
+
+def _pyats_raw() -> dict:
+    import yaml
+    with open(INVENTORY_FILE, "r", encoding="utf-8") as f:
+        return {str(k): v for k, v in (yaml.safe_load(f) or {})["devices"].items()}
+
+
+# ----------------------------------------------------------------- #
+# 1.86.4: where the logins are kept. devices.yaml only has the names  #
+# (%ENV{CAT9KV74_PASSWORD}); the values are in secrets.conf, the       #
+# systemd drop-in of the service, or in secrets.yaml where there is    #
+# no drop-in (Docker, the public site: one state folder per user).     #
+# ----------------------------------------------------------------- #
+
+SECRETS_CONF = Path(os.environ.get("SECRETS_CONF")
+                    or "~/.config/systemd/user/hitech_automation_ai.service.d/secrets.conf").expanduser()
+_CONF_LINE = re.compile(r'^\s*Environment="?([A-Za-z_][A-Za-z0-9_]*)=')
+_REF = re.compile(r"^(?:\$env:|\$secret:)\S+$|%ENV\{[A-Za-z_][A-Za-z0-9_]*\}")
+_REF_NAMES = re.compile(r"^\$(?:env|secret):(\S+)$|%ENV\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _uses_conf() -> bool:
+    return os.environ.get("PUBLIC_MODE", "") != "1" and SECRETS_CONF.is_file()
+
+
+def secrets_place() -> str:
+    """The name of the file that keeps the logins, for the messages in the GUI."""
+    return "secrets.conf" if _uses_conf() else "secrets.yaml"
+
+
+def _stored_names() -> set:
+    if _uses_conf():
+        lines = SECRETS_CONF.read_text(encoding="utf-8").splitlines()
+        return {m.group(1) for m in map(_CONF_LINE.match, lines) if m}
+    return set(_load_secrets())
+
+
+def _write_private(path: Path, text: str) -> None:
+    """A file only its owner can read, written in one step."""
+    tmp = path.with_name(path.name + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def _conf_quote(value: str) -> str:
+    """For Environment="NAME=value": systemd reads \\ and " in quotes, and % as a specifier."""
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
+
+
+def _store_secrets(changes: dict) -> None:
+    """Set variables ({name: value}) or remove them ({name: None}). They work at once, without a restart."""
+    global _secrets_cache
+    if not changes:
+        return
+    for name, value in changes.items():
+        if value is not None and any(ord(c) < 32 or ord(c) == 127 for c in value):
+            raise ValueError("host, username and password cannot have line breaks or control characters")
+    if not _uses_conf():
+        import yaml
+        _secrets_cache = None
+        data = dict(_load_secrets())
+        for name, value in changes.items():
+            data.pop(name, None)
+            if value is not None:
+                data[name] = value
+        _write_private(SECRETS_FILE, yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
+        _secrets_cache = None
+        return
+    old = SECRETS_CONF.read_text(encoding="utf-8")
+    left, lines = dict(changes), []
+    for line in old.splitlines():
+        m = _CONF_LINE.match(line)
+        if m and m.group(1) in changes:
+            value = left.pop(m.group(1), None)
+            if value is not None:
+                lines.append(f'Environment="{m.group(1)}={_conf_quote(value)}"')
+            continue
+        lines.append(line)
+    new = [f'Environment="{n}={_conf_quote(v)}"' for n, v in left.items() if v is not None]
+    if new:
+        heads = [i for i, x in enumerate(lines) if x.strip().startswith("[")]
+        if "[Service]" not in [x.strip() for x in lines]:
+            lines += ["[Service]"]
+            at = len(lines)
+        else:                                               # the end of [Service]
+            start = next(i for i, x in enumerate(lines) if x.strip() == "[Service]")
+            at = next((i for i in heads if i > start), len(lines))
+            while at > start + 1 and not lines[at - 1].strip():
+                at -= 1
+        lines[at:at] = new
+    _write_private(SECRETS_CONF.with_name(SECRETS_CONF.name + ".bak"), old)
+    _write_private(SECRETS_CONF, "\n".join(lines) + "\n")
+    for name, value in changes.items():                     # this process, now
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+    try:                                                    # systemd reads the file again: right after the next restart too
+        import subprocess
+        subprocess.run(["systemctl", "--user", "daemon-reload"], timeout=15, capture_output=True, check=False)
+    except Exception as e:
+        log.warning("inventory: systemctl --user daemon-reload: %s", e)
+
+
+def _names_in(d: Device) -> set:
+    return {a or b for ref in (d.raw_host_ref, d.raw_username_ref, d.raw_password_ref) for a, b in _REF_NAMES.findall(ref)}
+
+
+def _var_base(name: str) -> str:
+    base = re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_").upper() or "DEVICE"
+    return "DEV_" + base if base[0].isdigit() else base
+
+
+def _keep_login_apart(d: Device, old: Optional[Device], others: list[Device], host_too: bool) -> dict:
+    """Put names in place of the login of `d`; return {name: value} for the secrets file.
+    Empty in the form = keep. A reference typed by the user ($env:NAME, $secret:NAME, %ENV{NAME}) stays."""
+    taken = set().union(*[_names_in(o) for o in others]) if others else set()
+    mine = _names_in(old) if old else set()
+    stored, base, changes = _stored_names(), _var_base(d.name), {}
+
+    def free(var: str) -> bool:
+        return var not in taken and (var in mine or (var not in stored and var not in os.environ))
+
+    for attr, suffix in (("username", "_USERNAME"), ("password", "_PASSWORD")):
+        ref = getattr(d, f"raw_{attr}_ref")
+        if not ref and old:
+            ref = getattr(old, f"raw_{attr}_ref")
+        if ref and not _REF.search(ref):
+            var, n = base + suffix, 2
+            m = re.fullmatch(r"%ENV\{(\w+)\}", getattr(old, f"raw_{attr}_ref")) if old else None
+            if m and m.group(1).endswith(suffix) and m.group(1) in stored and m.group(1) not in taken:
+                var = m.group(1)                            # its own variable (APIC_PASSWORD of apic1) gets the new value
+            while not free(var):
+                var, n = f"{base}_{n}{suffix}", n + 1
+            changes[var] = ref
+            ref = "%ENV{" + var + "}"
+        setattr(d, f"raw_{attr}_ref", ref)
+    if old and d.host == old.host:
+        d.raw_host_ref = old.raw_host_ref
+    elif host_too and _uses_conf() and not _REF.search(d.raw_host_ref) and free(base):
+        changes[base] = d.raw_host_ref                      # as in the rest of a testbed: ip: "%ENV{CAT9KV74}"
+        d.raw_host_ref = "%ENV{" + base + "}"
+    return changes
+
+
+def _forget_login(old: Optional[Device]) -> None:
+    """Remove the variables of a device that no device uses any more (only its own: CAT9KV74, CAT9KV74_...)."""
+    if not old:
+        return
+    base = _var_base(old.name)
+    text = INVENTORY_FILE.read_text(encoding="utf-8")       # the whole file: also entries this app does not use (apic1)
+    used = set(re.findall(r"(?:%ENV\{|\$env:|\$secret:)([A-Za-z_][A-Za-z0-9_]*)", text))
+    gone = {n for n in _names_in(old) & _stored_names() if n not in used and (n == base or n.startswith(base + "_"))}
+    _store_secrets({n: None for n in gone})
+
+
 def add_or_update_device(new_device_dict: dict, force_format_switch: bool = False) -> Device:
     """Insert a new device or replace an existing one (matched by name).
 
     Returns the resulting Device. Raises ValueError on validation errors.
 
-    If the existing file is in pyATS format, refuses unless force_format_switch=True;
-    rewriting in flat format would lose any pyATS-specific keys you've added.
+    A pyATS testbed stays a pyATS testbed (1.86.4). force_format_switch=True writes it as a flat list instead.
+    An empty password for a device that is already there keeps its password.
     """
     name = (new_device_dict.get("name") or "").strip()
     host = (new_device_dict.get("host") or "").strip()
     if not name or not host:
         raise ValueError("name and host are required")
-
-    if INVENTORY_FILE.exists() and _file_is_pyats_format(INVENTORY_FILE) and not force_format_switch:
-        raise ValueError(
-            "Existing inventory is in pyATS format. Editing it from the UI would "
-            "rewrite it in flat format. Pass force_format_switch=true to confirm, "
-            "or edit the YAML by hand."
-        )
+    if any(ord(c) < 32 or ord(c) == 127 for k in ("name", "host", "username", "password") for c in str(new_device_dict.get(k) or "")):
+        raise ValueError("name, host, username and password cannot have line breaks or control characters")
 
     # Parse into a Device using the flat parser so all validation runs the same way
     proto = _parse_flat_entry(new_device_dict, 0)
     if proto is None:
         raise ValueError("Could not parse the supplied device fields")
 
-    # Build new list: keep all others, replace if name matches
     current = load_devices(force=True)
+    old = next((d for d in current if d.name == name), None)
     others = [d for d in current if d.name != name]
-    # If marking as default, clear default from all others
-    if proto.default:
-        for d in others:
-            d.default = False
-    new_list = others + [proto]
-    _atomic_write_devices_yaml(new_list)
+    pyats = INVENTORY_FILE.exists() and _file_is_pyats_format(INVENTORY_FILE) and not force_format_switch
+    secrets = _keep_login_apart(proto, old, others, host_too=pyats)
+    _store_secrets(secrets)
+    if pyats:
+        raw = _pyats_raw()
+        changes = {name: _pyats_item(proto, raw.get(name))}
+        if proto.default:                                   # only one device is the default
+            for other, item in raw.items():
+                if other != name and isinstance(item, dict) and (item.get("custom") or {}).get("default"):
+                    changes[other] = {**item, "custom": {k: v for k, v in item["custom"].items() if k != "default"}}
+        _pyats_write(changes)
+    else:
+        if proto.default:
+            for d in others:
+                d.default = False
+        _atomic_write_devices_yaml(others + [proto])
     reload_devices()
-    return proto
+    _forget_login(old)
+    return get_device(name) or proto
 
 
 def delete_device(name: str) -> bool:
     """Remove a device by name. Returns True if found and removed."""
-    if INVENTORY_FILE.exists() and _file_is_pyats_format(INVENTORY_FILE):
-        raise ValueError(
-            "Existing inventory is in pyATS format. Deleting from the UI would "
-            "rewrite it in flat format. Edit the YAML by hand."
-        )
     current = load_devices(force=True)
+    old = next((d for d in current if d.name == name), None)
+    if INVENTORY_FILE.exists() and _file_is_pyats_format(INVENTORY_FILE):
+        if name not in _pyats_raw():
+            return False
+        _pyats_write({name: None})
+        reload_devices()
+        _forget_login(old)
+        return True
     new_list = [d for d in current if d.name != name]
     if len(new_list) == len(current):
         return False
     _atomic_write_devices_yaml(new_list)
     reload_devices()
+    _forget_login(old)
     return True

@@ -134,6 +134,8 @@ async def _tool_run_show_command(args: dict, ctx: DeviceContext) -> str:
                 f"[Unknown device: {requested_name!r}. "
                 f"Available devices in inventory: {available}]"
             )
+        if inventory.wrong_kind(d):
+            return f"[{inventory.wrong_kind(d)}]"
         if not d.host or not d.username or not d.password:
             return (
                 f"[Device {requested_name!r} is in inventory but credentials are "
@@ -245,8 +247,7 @@ async def _tool_describe_device(args: dict, ctx: DeviceContext) -> str:
         f"- host: {ctx.host}\n"
         f"- port: {ctx.port}\n"
         f"- device_type: {ctx.device_type}\n"
-        f"- username: {ctx.username}\n"
-        f"- (password is set: {'yes' if ctx.password else 'no'})\n"
+        f"- (login is set: {'yes' if ctx.password else 'no'})\n"
         f"- timeout: {ctx.timeout}s"
     )
 
@@ -384,6 +385,16 @@ async def execute_tool(call: ToolCall, ctx: DeviceContext) -> tuple[str, bool]:
     if mcp_bridge.handles(call.name):
         return await mcp_bridge.execute(call.name, call.arguments or {})
 
+    # 1.86.5: Cisco APIC (ACI), read-only
+    from .apic_tools import APIC_HANDLERS
+    if call.name in APIC_HANDLERS:
+        try:
+            result = await APIC_HANDLERS[call.name](call.arguments or {})
+        except Exception as e:
+            log.exception("APIC tool %s failed", call.name)
+            return f"[Tool execution failed: {type(e).__name__}: {e}]", True
+        return result, result.startswith("[error]")
+
     if call.name in NETCONF_HANDLERS:
         try:
             result = await NETCONF_HANDLERS[call.name](call.arguments or {})
@@ -423,7 +434,7 @@ async def execute_tool(call: ToolCall, ctx: DeviceContext) -> tuple[str, bool]:
     handler = _HANDLERS.get(call.name)
     if not handler:
         # v1.6.0 (item 5): suggest closest-match tool name
-        all_tools = list(_HANDLERS) + list(NETCONF_HANDLERS) + list(RESTCONF_HANDLERS)
+        all_tools = list(_HANDLERS) + list(NETCONF_HANDLERS) + list(RESTCONF_HANDLERS) + list(APIC_HANDLERS)
         suggestion = _closest_tool_name(call.name, all_tools)
         hint = f" Did you mean {suggestion!r}?" if suggestion else ""
         return (

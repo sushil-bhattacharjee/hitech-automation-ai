@@ -1086,7 +1086,7 @@ pre.result-pane.pane-expanded { height: auto !important; }
             <button id="nc-jinja-render" class="small" style="margin-left:8px;">Render</button>
             <button id="nc-jinja-validate" class="small" title="Render, then ask the DEVICE to validate the payload (NETCONF &lt;validate&gt;) — nothing is pushed">✔ Validate</button>
             <button id="nc-jinja-send" class="small" style="background:#2563eb; color:white; border-color:#2563eb;">Send via NETCONF</button>
-            <button id="nc-jinja-export-py" class="small" title="Every request sent to this device that the device accepted, as an ncclient script (failed ones left out)" style="background:#3776ab; color:white; border-color:#3776ab;">🐍 Export as Python</button>
+            <button id="nc-jinja-export-py" class="small" title="Every request sent to this device that the device accepted, as an ncclient script (failed ones left out)" style="background:#3776ab; color:white; border-color:#3776ab;">🐍 Export: Python / 🅰 Ansible</button>
           </div>
           <h3 style="font-size:13px; margin-top:10px;">④ Rendered XML</h3>
           <pre id="nc-jinja-rendered" class="result-pane" data-pane-kind="xml" style="background:#0f172a; color:#e2e8f0; padding:10px; height:300px; overflow:auto; font-size:11px;">(awaiting render)</pre>
@@ -1109,7 +1109,7 @@ pre.result-pane.pane-expanded { height: auto !important; }
             </label>
             <button id="nc-xml-validate" class="small" title="Ask the DEVICE to validate this payload (NETCONF &lt;validate&gt;) — nothing is pushed">✔ Validate</button>
             <button id="nc-xml-send" class="small" style="background:#2563eb; color:white; border-color:#2563eb;">Send via NETCONF</button>
-            <button id="nc-xml-export-py" class="small" title="Every request sent to this device that the device accepted, as an ncclient script (failed ones left out)" style="background:#3776ab; color:white; border-color:#3776ab;">🐍 Export as Python</button>
+            <button id="nc-xml-export-py" class="small" title="Every request sent to this device that the device accepted, as an ncclient script (failed ones left out)" style="background:#3776ab; color:white; border-color:#3776ab;">🐍 Export: Python / 🅰 Ansible</button>
           </div>
           <h3 style="font-size:13px; margin-top:10px;">③ Device response</h3>
           <pre id="nc-xml-resp" class="result-pane" data-pane-kind="xml" style="background:#0f172a; color:#94a3b8; padding:10px; height:400px; overflow:auto; font-size:11px;">(none)</pre>
@@ -1296,6 +1296,7 @@ pre.result-pane.pane-expanded { height: auto !important; }
                 <button class="rc-export-tab small active" data-fmt="curl">curl</button>
                 <button class="rc-export-tab small" data-fmt="requests">python-requests</button>
                 <button class="rc-export-tab small" data-fmt="httpclient">python http.client</button>
+                <button class="rc-export-tab small" data-fmt="ansible" title="The same request as an Ansible playbook: variables, inventory.yml as a comment, and the answer printed">🅰 ansible</button>
                 <label style="font-size:12px; margin-left:8px;" title="Add the response pane's jq filter to the exported code"><input type="checkbox" id="rc-export-jq"> + jq filter</label>
                 <button class="small" id="rc-export-copy" style="margin-left:auto;">📋 Copy</button>
                 <button class="small" type="button" onclick="pmExportCurrent()" title="Download this request as a Postman v2.1 collection (.json); Bruno imports it too. Passwords and tokens become variables.">⤓ Postman / Bruno (.json)</button>
@@ -1408,7 +1409,7 @@ pre.result-pane.pane-expanded { height: auto !important; }
             <button id="cli-int-close" class="small" style="background:#dc2626; color:white; border-color:#dc2626;" disabled>■ Close</button>
             <span id="cli-int-status" style="font-size:12px; color:#64748b;">not connected</span>
             <button id="cli-int-export" class="small" style="margin-left:auto; background:#3776ab; color:#fff; border-color:#3776ab;" disabled
-                    title="Netmiko script that sends every command of this session and compares each answer with what the device said here">🐍 Export → Python</button>
+                    title="Netmiko script that sends every command of this session and compares each answer with what the device said here. Or the same as an Ansible playbook">🐍 Export → Python / 🅰 Ansible</button>
           </div>
           <h3 style="font-size:13px; margin-top:10px;">② Terminal</h3>
           <pre id="cli-int-term" class="result-pane" data-pane-kind="text" style="background:#0b1020; color:#cbd5e1; padding:10px; height:420px; overflow:auto; font-size:12px; font-family:ui-monospace,Menlo,Consolas,monospace;">(open a session to begin)</pre>
@@ -1424,10 +1425,11 @@ pre.result-pane.pane-expanded { height: auto !important; }
           <!-- 1.69.0: the session as a Netmiko script, with the answers seen here as the expected result -->
           <div id="cli-int-export-box" style="display:none; margin-top:10px;">
             <div style="display:flex; gap:6px; align-items:center; margin-bottom:4px;">
-              <strong style="font-size:13px;">🐍 Python (Netmiko)</strong>
+              <button id="cli-int-tab-py" class="rc-export-tab small active" type="button">🐍 Python (Netmiko)</button>
+              <button id="cli-int-tab-ans" class="rc-export-tab small" type="button">🅰 Ansible</button>
               <span id="cli-int-export-note" style="font-size:11px; color:#64748b;"></span>
               <button id="cli-int-export-copy" class="small" style="margin-left:auto;">📋 Copy</button>
-              <button id="cli-int-export-dl" class="small">⤓ .py</button>
+              <button id="cli-int-export-dl" class="small">⤓ Download</button>
             </div>
             <pre id="cli-int-export-code" class="result-pane" data-pane-kind="text" style="background:#0f172a; color:#e2e8f0; padding:10px; max-height:420px; overflow:auto; font-size:11.5px;"></pre>
           </div>
@@ -2720,11 +2722,15 @@ out-octets = state/counters/out-octets</textarea>
 <div id="pyexp-modal" style="display:none; position:fixed; inset:0; z-index:1000; background:rgba(15,23,42,.55);">
   <div style="position:absolute; inset:5% 8%; background:#fff; border-radius:10px; display:flex; flex-direction:column; overflow:hidden;">
     <div style="display:flex; align-items:center; gap:10px; padding:10px 16px; border-bottom:1px solid #e2e8f0;">
-      <b style="font-size:15px;">🐍 Generated Python</b>
+      <b id="pyexp-title" style="font-size:15px;">🐍 Generated Python</b>
+      <span id="pyexp-tabs" style="display:none; gap:4px;">
+        <button class="rc-export-tab small active" type="button" data-kind="py">🐍 Python</button>
+        <button class="rc-export-tab small" type="button" data-kind="ans">🅰 Ansible</button>
+      </span>
       <span id="pyexp-sub" style="color:#64748b; font-size:12px;"></span>
       <div style="flex:1;"></div>
       <button id="pyexp-copy" class="small">📋 Copy</button>
-      <button id="pyexp-dl" class="small">⬇ Download .py</button>
+      <button id="pyexp-dl" class="small">⬇ Download</button>
       <button id="pyexp-close" class="small" style="background:#dc2626; color:#fff; border-color:#dc2626;">Close</button>
     </div>
     <pre id="pyexp-code" class="resizable" style="flex:1; margin:0; overflow:auto; background:#0f172a; color:#e2e8f0; font-size:12px; padding:14px; white-space:pre;"></pre>
@@ -2862,18 +2868,19 @@ out-octets = state/counters/out-octets</textarea>
           <div style="display:grid; grid-template-columns:auto 1fr; gap:6px 8px; font-size:11px;">
             <label>Name</label><input id="dev-edit-name" type="text" style="font-size:11px;" placeholder="e.g. lab-csr1">
             <label>Host</label><input id="dev-edit-host" type="text" style="font-size:11px;" placeholder="192.168.89.71 or $env:VAR">
-            <label>Username</label><input id="dev-edit-username" type="text" style="font-size:11px;">
-            <label>Password</label><input id="dev-edit-password" type="text" style="font-size:11px;" placeholder="$secret:NAME or $env:NAME or plain">
+            <label>Username</label><input id="dev-edit-username" type="text" autocomplete="off" style="font-size:11px;">
+            <label>Password</label><input id="dev-edit-password" type="password" autocomplete="new-password" style="font-size:11px;">
             <label>Device type</label>
             <select id="dev-edit-device-type" style="font-size:11px;">
               <option value="cisco-iosxe">cisco-iosxe</option>
               <option value="cisco-nxos">cisco-nxos</option>
               <option value="cisco-iosxr">cisco-iosxr</option>
               <option value="juniper-junos">juniper-junos</option>
+              <option value="cisco-apic">cisco-apic (ACI controller)</option>
             </select>
-            <label>NETCONF port</label><input id="dev-edit-port-netconf" type="number" value="830" style="font-size:11px;">
-            <label>SSH port</label><input id="dev-edit-port-ssh" type="number" value="22" style="font-size:11px;">
-            <label>RESTCONF port</label><input id="dev-edit-port-restconf" type="number" value="443" style="font-size:11px;">
+            <label class="dev-edit-noapic">NETCONF port</label><input class="dev-edit-noapic" id="dev-edit-port-netconf" type="number" value="830" style="font-size:11px;">
+            <label class="dev-edit-noapic">SSH port</label><input class="dev-edit-noapic" id="dev-edit-port-ssh" type="number" value="22" style="font-size:11px;">
+            <label id="dev-edit-rc-label">RESTCONF port</label><input id="dev-edit-port-restconf" type="number" value="443" style="font-size:11px;">
             <label>read_only</label>
             <select id="dev-edit-read-only" style="font-size:11px;">
               <option value="true">true</option><option value="false">false</option>
@@ -2894,7 +2901,8 @@ out-octets = state/counters/out-octets</textarea>
           <summary style="cursor:pointer; font-size:11px; color:#0369a1;">How to add devices</summary>
           <div style="font-size:11px; color:#475569; line-height:1.5; margin-top:4px; padding:6px 8px; background:#f8fafc; border:1px solid var(--border); border-radius:4px;">
             <strong>Inventory file:</strong> <code id="sysbar-devices-path" style="font-size:11px;">—</code><br>
-            Edit it directly, then click <strong>↻ Reload</strong> above (no service restart needed). Two formats are supported:<br><br>
+            <strong>+ Add</strong> does it all: type the login once. It goes to <code style="font-size:11px;">secrets.conf</code> (or <code style="font-size:11px;">secrets.yaml</code> where there is no systemd service), this file gets only its name, for example <code style="font-size:11px;">%ENV{CAT9KV74_PASSWORD}</code>, and it is never shown again.<br><br>
+            By hand: edit the file, then click <strong>↻ Reload</strong> above (no service restart needed). Two formats are supported:<br><br>
             <strong>Flat (simplest):</strong><br>
             <pre style="margin:4px 0; padding:6px; background:white; border:1px solid var(--border); border-radius:3px; font-size:10.5px; white-space:pre; overflow:auto;">devices:
   - name: cat8Kv71
@@ -2920,6 +2928,7 @@ out-octets = state/counters/out-octets</textarea>
     custom:
       read_only: false
       default: true</pre>
+            <strong>An APIC</strong> in a testbed: <code style="font-size:11px;">os: aci</code> and <code style="font-size:11px;">https: {protocol: https, ip: "%ENV{APIC_HOST}", port: 443}</code> under connections; in a flat file <code style="font-size:11px;">device_type: cisco-apic</code>.<br><br>
             For env-var passwords, set them in the systemd drop-in at <code style="font-size:11px;">~/.config/systemd/user/hitech_automation_ai.service.d/secrets.conf</code> and run <code style="font-size:11px;">systemctl --user restart hitech_automation_ai</code>.
           </div>
         </details>
@@ -4233,7 +4242,7 @@ async function sysbarRefresh() {
 
     // v1.5.0: Devices panel + picker dropdown
     renderDevicesSysbar(devicesR);
-    populateDevicePicker(devicesR.devices || []);
+    populateDevicePicker(netDevices(devicesR.devices));
   } catch (e) {
     console.error('sysbarRefresh failed', e);
   }
@@ -4268,16 +4277,12 @@ function renderDevicesSysbar(devicesR) {
       ? '<span style="color:#16a34a;" title="password resolved">✓</span>'
       : '<span style="color:#dc2626;" title="password missing/unresolved">✕</span>';
     const def = d.default ? ' <span title="default device" style="color:#ca8a04;">★</span>' : '';
-    // v1.7.0: Edit/Delete buttons. Disabled for pyATS devices to avoid format-clobbering surprises.
-    const editable = d.source_format !== 'pyats';
-    const actions = editable
-      ? `<button class="small dev-edit-btn" data-name="${escapeHtml(d.name)}" style="font-size:10px; padding:1px 5px;">✎</button>
-         <button class="small dev-delete-btn" data-name="${escapeHtml(d.name)}" style="font-size:10px; padding:1px 5px;">✕</button>`
-      : `<span style="font-size:10px; color:#94a3b8;" title="pyATS-format devices must be edited in the YAML by hand">read-only</span>`;
+    const actions = `<button class="small dev-edit-btn" data-name="${escapeHtml(d.name)}" style="font-size:10px; padding:1px 5px;">✎</button>
+         <button class="small dev-delete-btn" data-name="${escapeHtml(d.name)}" style="font-size:10px; padding:1px 5px;">✕</button>`;
     return `<div style="display:flex; gap:6px; padding:2px 0; align-items:center; font-size:11px;">
       <span style="min-width:90px; color:#0f172a; word-break:break-all;">${escapeHtml(d.name)}${def}</span>
       <span style="min-width:120px; word-break:break-all;">${escapeHtml(d.host || '(empty)')}</span>
-      <span style="min-width:60px; color:#64748b;" title="NETCONF / SSH ports">${d.port_netconf}/${d.port_ssh}</span>
+      <span style="min-width:60px; color:#64748b;" title="${d.device_type === 'cisco-apic' ? 'HTTPS port (REST API)' : 'NETCONF / SSH ports'}">${d.device_type === 'cisco-apic' ? 'https ' + d.port_restconf : d.port_netconf + '/' + d.port_ssh}</span>
       <span style="min-width:90px; color:#64748b; word-break:break-all;">${escapeHtml(d.device_type)}</span>
       <span style="min-width:40px;">${ro}</span>
       <span style="min-width:18px;">${pw}</span>
@@ -4316,8 +4321,10 @@ function openDeviceEditor(existing) {
     document.getElementById('dev-edit-name').value = existing.name;
     document.getElementById('dev-edit-name').disabled = true;  // name is the key
     document.getElementById('dev-edit-host').value = existing.host || '';
-    document.getElementById('dev-edit-username').value = existing.username || '';
+    document.getElementById('dev-edit-username').value = '';  // never shown
+    document.getElementById('dev-edit-username').placeholder = existing.username_configured ? 'saved: type only to change it' : 'not set';
     document.getElementById('dev-edit-password').value = '';  // never prefill password
+    document.getElementById('dev-edit-password').placeholder = existing.password_configured ? 'saved: type only to change it' : 'not set';
     document.getElementById('dev-edit-device-type').value = existing.device_type || 'cisco-iosxe';
     document.getElementById('dev-edit-port-netconf').value = existing.port_netconf || 830;
     document.getElementById('dev-edit-port-ssh').value = existing.port_ssh || 22;
@@ -4326,6 +4333,8 @@ function openDeviceEditor(existing) {
     document.getElementById('dev-edit-default').value = String(existing.default === true);
   } else {
     title.textContent = 'Add device';
+    document.getElementById('dev-edit-password').placeholder = '';
+    document.getElementById('dev-edit-username').placeholder = '';
     ['dev-edit-name','dev-edit-host','dev-edit-username','dev-edit-password'].forEach(id => {
       document.getElementById(id).value = '';
     });
@@ -4337,9 +4346,19 @@ function openDeviceEditor(existing) {
     document.getElementById('dev-edit-read-only').value = 'true';
     document.getElementById('dev-edit-default').value = 'false';
   }
+  devEditorKind();
   document.getElementById('dev-edit-msg').textContent = '';
   editor.style.display = 'block';
 }
+
+// 1.86.5: an APIC has one port, HTTPS
+function devEditorKind() {
+  const apic = document.getElementById('dev-edit-device-type').value === 'cisco-apic';
+  document.querySelectorAll('.dev-edit-noapic').forEach(e => { e.style.display = apic ? 'none' : ''; });
+  document.getElementById('dev-edit-rc-label').textContent = apic ? 'HTTPS port' : 'RESTCONF port';
+}
+// The devices that speak NETCONF, RESTCONF and CLI (an APIC does not)
+const netDevices = devs => (devs || []).filter(d => d.device_type !== 'cisco-apic');
 
 async function saveDeviceEditor() {
   const msg = document.getElementById('dev-edit-msg');
@@ -4373,11 +4392,13 @@ async function saveDeviceEditor() {
       throw new Error(err.detail || `HTTP ${r.status}`);
     }
     msg.style.color = '#16a34a';
-    msg.textContent = 'Saved.';
+    const saved = await r.json().catch(() => ({}));
+    msg.textContent = `Saved. The login is in ${saved.secrets_place || 'the secrets file'}, devices.yaml has only its name.`;
+    ['dev-edit-username','dev-edit-password'].forEach(id => { document.getElementById(id).value = ''; });
     setTimeout(() => {
       document.getElementById('sysbar-device-editor').style.display = 'none';
       sysbarRefresh();
-    }, 400);
+    }, 1800);
   } catch (e) {
     msg.style.color = '#dc2626';
     msg.textContent = String(e.message || e);
@@ -4385,7 +4406,7 @@ async function saveDeviceEditor() {
 }
 
 async function deleteDevice(name) {
-  if (!confirm(`Delete device "${name}" from the inventory? This rewrites devices.yaml (.bak backup is created).`)) return;
+  if (!confirm(`Delete device "${name}" from the inventory? Its lines in devices.yaml and its own saved login are removed (a .bak of each file is kept).`)) return;
   try {
     const r = await fetch('/api/devices/' + encodeURIComponent(name), {method: 'DELETE'});
     if (!r.ok) {
@@ -4433,8 +4454,7 @@ async function onDevicePicked(deviceName) {
     const setVal = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined && val !== null) el.value = val; };
     setVal('host', info.host);
     setVal('port', info.port);  // already correct for the chosen transport
-    setVal('username', info.username);
-    // PASSWORD INTENTIONALLY NOT FILLED — never sent over API; user types it
+    // The username and the password are never sent to the browser
     // device_type for CLI (netmiko) — best-effort mapping
     const typeMap = {
       'cisco-iosxe':   'cisco_xe',
@@ -4489,6 +4509,7 @@ function initDevicePicker() {
   }
 
   // v1.7.0: Add button + editor controls
+  document.getElementById('dev-edit-device-type')?.addEventListener('change', devEditorKind);
   const addBtn = document.getElementById('sysbar-devices-add');
   if (addBtn) addBtn.addEventListener('click', () => openDeviceEditor(null));
   const saveBtn = document.getElementById('dev-edit-save');
@@ -5150,7 +5171,7 @@ async function initV18DevicePickers() {
     const r = await fetch('/api/devices');
     if (!r.ok) return;
     const data = await r.json();
-    const devs = data.devices || [];
+    const devs = netDevices(data.devices);
     document.querySelectorAll('.device-picker').forEach(sel => {
       // Skip already-populated ones to avoid double-fill
       if (sel.options.length > 1) return;
@@ -5442,7 +5463,7 @@ async function ncBuildPython(dev) {
   L.push('Only the requests the device accepted are here; refused ones (rpc-error) were left out.');
   L.push('');
   L.push('Needs:  pip install ncclient xmltodict');
-  L.push('Run:    export DEVICE_PASSWORD=...   then   python3 ' + dev + '_netconf.py');
+  L.push('Run:    export DEVICE_USERNAME=... DEVICE_PASSWORD=...   then   python3 ' + dev + '_netconf.py');
   L.push(Q);
   L.push('import json');
   L.push('import os');
@@ -5454,7 +5475,7 @@ async function ncBuildPython(dev) {
   L.push('device = {');
   L.push('    "host": ' + JSON.stringify(info.host || dev) + ',');
   L.push('    "port": ' + (parseInt(info.port_netconf || info.port, 10) || 830) + ',');
-  L.push('    "username": os.environ.get("DEVICE_USERNAME", ' + JSON.stringify(info.username || 'admin') + '),');
+  L.push('    "username": os.environ["DEVICE_USERNAME"],');
   L.push('    "password": os.environ["DEVICE_PASSWORD"],');
   L.push('    "hostkey_verify": False,');
   L.push('    "look_for_keys": False,');
@@ -5513,7 +5534,8 @@ function ncWireExport(btnId, devId) {
     const n = ncSteps.filter(s => s.dev === dev).length;
     if (!n) { alert('Send at least one request to ' + dev + ' first: the export holds every request the device accepted.'); return; }
     pyExportShow(await ncBuildPython(dev), dev.replace(/[^\w.-]+/g, '_') + '_netconf.py',
-      dev + ' · ' + n + ' NETCONF request' + (n === 1 ? '' : 's') + ' · replies printed as XML and as Python data · password from $DEVICE_PASSWORD');
+      dev + ' · ' + n + ' NETCONF request' + (n === 1 ? '' : 's') + ' · replies printed as XML and as Python data · password from $DEVICE_PASSWORD',
+      { device_name: dev, kind: 'netconf', steps: ncSteps.filter(s => s.dev === dev).map(s => ({ op: s.op, payload: s.payload })) });
   });
 }
 
@@ -6408,7 +6430,7 @@ function rcRenderExport() {
   pre.textContent = code;
 }
 function initV18RestconfExport() {
-  const tabs = document.querySelectorAll('.rc-export-tab');
+  const tabs = document.querySelectorAll('.rc-export-tab[data-fmt]');
   if (!tabs.length) return;
   ['rc-jq-filter', 'rc-jq-raw', 'rc-export-jq'].forEach(id => { const el = document.getElementById(id);
     if (el) { el.addEventListener('input', rcRenderExport); el.addEventListener('change', rcRenderExport); } });
@@ -8499,16 +8521,19 @@ function initV18CliInteractive() {
     used.add(k); return k;
   }
   function planSteps() {                       // -> {items: [...], skipped: [...]}
-    const items = [], skipped = []; let conf = null;
+    const items = [], skipped = []; let conf = null, before = '';
+    const lastLine = t => (String(t || '').trimEnd().split('\n').pop() || '').trim();
     steps.forEach(st => {
+      const asked = before; before = lastLine(st.out);       // what the device asked before this answer
       const cmd = (st.cmd || '').trim();
-      if (!cmd) return;
+      if (!cmd && !st.answer) return;
       if (REFUSED.test(st.out || '')) { skipped.push(cmd); return; }
       if (CONF_START.test(cmd)) { conf = []; items.push({ kind: 'config', cmds: conf }); return; }
       if (conf) { if (CONF_END.test(cmd)) conf = null; else conf.push(cmd); return; }
-      if (st.answer) { const last = items[items.length - 1]; if (last && last.kind === 'exec') { last.answers.push(cmd); return } }
+      if (st.answer) { const last = items[items.length - 1]; if (last && last.kind === 'exec') { last.answers.push(cmd); last.prompts.push(asked); return } }
+      if (!cmd) return;
       if (/^\s*sh(o(w)?)?\s/i.test(cmd)) items.push({ kind: 'show', cmd: cmd });
-      else items.push({ kind: 'exec', cmd: cmd, answers: [] });
+      else items.push({ kind: 'exec', cmd: cmd, answers: [], prompts: [] });
     });
     return { items: items.filter(it => it.kind !== 'config' || it.cmds.length), skipped: skipped };
   }
@@ -8527,7 +8552,7 @@ function initV18CliInteractive() {
     L.push('send_config_set. Commands the device refused in the session are left out.');
     L.push('');
     L.push('Needs:  pip install netmiko "pyats[library]"     (Genie; on Windows use WSL, Genie runs on Linux/macOS)');
-    L.push('Run:    export DEVICE_PASSWORD=...   then   python3 ' + stepDev + '_session.py');
+    L.push('Run:    export DEVICE_USERNAME=... DEVICE_PASSWORD=...   then   python3 ' + stepDev + '_session.py');
     L.push(Q);
     if (plan.skipped.length) {
       L.push('# Left out: the device refused these in the session:');
@@ -8542,7 +8567,7 @@ function initV18CliInteractive() {
     L.push('    "device_type": ' + JSON.stringify(types[info.device_type] || 'cisco_xe') + ',');
     L.push('    "host": ' + JSON.stringify(info.host || stepDev) + ',');
     L.push('    "port": ' + (parseInt(info.port_ssh || info.port, 10) || 22) + ',');
-    L.push('    "username": os.environ.get("DEVICE_USERNAME", ' + JSON.stringify(info.username || 'admin') + '),');
+    L.push('    "username": os.environ["DEVICE_USERNAME"],');
     L.push('    "password": os.environ["DEVICE_PASSWORD"],');
     L.push('}');
     L.push('');
@@ -8599,23 +8624,32 @@ function initV18CliInteractive() {
     });
     return L.join('\n') + '\n';
   }
-  exportBtn.addEventListener('click', async () => {
+  let cliExpName = '';
+  async function cliExport(kind) {
     if (!steps.length) return;
-    const code = await buildPython();
+    const pl = planSteps(), ans = kind === 'ans';
+    document.getElementById('cli-int-tab-py').classList.toggle('active', !ans);
+    document.getElementById('cli-int-tab-ans').classList.toggle('active', ans);
+    let code, name = (stepDev || 'cli').replace(/[^\w.-]+/g, '_') + '_session.py';
+    if (ans) { const d = await ansibleExport({ device_name: stepDev, kind: 'cli', steps: pl.items }); code = d.code; name = d.filename; }
+    else code = await buildPython();
+    cliExpName = name;
     document.getElementById('cli-int-export-code').textContent = code;
-    const pl = planSteps();
     document.getElementById('cli-int-export-note').textContent = pl.items.length + ' step' + (pl.items.length === 1 ? '' : 's') +
       (pl.skipped.length ? ' · ' + pl.skipped.length + ' refused command' + (pl.skipped.length === 1 ? '' : 's') + ' left out' : '') +
-      ' · show commands parsed into Python data · password from $DEVICE_PASSWORD (never written into the file)';
+      (ans ? ' · the answers are printed' : ' · show commands parsed into Python data') + ' · password from $DEVICE_PASSWORD (never written into the file)';
     document.getElementById('cli-int-export-box').style.display = 'block';
-  });
+  }
+  exportBtn.addEventListener('click', () => cliExport('py'));
+  document.getElementById('cli-int-tab-py').addEventListener('click', () => cliExport('py'));
+  document.getElementById('cli-int-tab-ans').addEventListener('click', () => cliExport('ans'));
   document.getElementById('cli-int-export-copy').addEventListener('click', () => {
     navigator.clipboard.writeText(document.getElementById('cli-int-export-code').textContent);
   });
   document.getElementById('cli-int-export-dl').addEventListener('click', () => {
-    const blob = new Blob([document.getElementById('cli-int-export-code').textContent], { type: 'text/x-python' });
+    const blob = new Blob([document.getElementById('cli-int-export-code').textContent], { type: 'text/plain' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = (stepDev || 'cli').replace(/[^\w.-]+/g, '_') + '_session.py';
+    a.download = cliExpName || 'session.py';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   });
 
@@ -8656,11 +8690,29 @@ function xpathAutoDecode() {
 
 // ============ v1.48.0: Export → Python (shared modal) ============
 let pyexpCode = '', pyexpName = 'query.py';
-function pyExportShow(code, filename, subtitle) {
-  pyexpCode = code; pyexpName = filename || 'query.py';
+let pyexpPy = {}, pyexpAns = null;
+// 1.87.0: ansBody = what /api/export/ansible needs; then the box has the tabs Python | Ansible
+function pyExportShow(code, filename, subtitle, ansBody) {
+  pyexpPy = { code: code, name: filename || 'query.py' }; pyexpAns = ansBody || null;
   document.getElementById('pyexp-sub').textContent = subtitle || '';
-  document.getElementById('pyexp-code').textContent = code;
+  document.getElementById('pyexp-title').style.display = ansBody ? 'none' : '';
+  document.getElementById('pyexp-tabs').style.display = ansBody ? 'inline-flex' : 'none';
+  pyExportTab('py');
   document.getElementById('pyexp-modal').style.display = 'block';
+}
+async function ansibleExport(body) {          // -> {code, filename}; an error becomes the text, as a comment
+  try {
+    const d = await fetch('/api/export/ansible', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body) }).then(r => r.json());
+    return d.ok ? d : { code: '# ' + (d.error || d.detail || 'export failed'), filename: 'playbook.yml' };
+  } catch (e) { return { code: '# ' + e, filename: 'playbook.yml' }; }
+}
+async function pyExportTab(kind) {
+  document.querySelectorAll('#pyexp-tabs .rc-export-tab').forEach(b => b.classList.toggle('active', b.dataset.kind === kind));
+  let c = pyexpPy.code, n = pyexpPy.name;
+  if (kind === 'ans') { const d = await ansibleExport(pyexpAns); c = d.code; n = d.filename; }
+  pyexpCode = c; pyexpName = n;
+  document.getElementById('pyexp-code').textContent = c;
 }
 function pyExportInit() {
   const close = document.getElementById('pyexp-close');
@@ -8669,6 +8721,7 @@ function pyExportInit() {
   close.addEventListener('click', () => {
     document.getElementById('pyexp-modal').style.display = 'none';
   });
+  document.querySelectorAll('#pyexp-tabs .rc-export-tab').forEach(b => b.addEventListener('click', () => pyExportTab(b.dataset.kind)));
   document.getElementById('pyexp-copy').addEventListener('click', (e) => {
     const t = pyexpCode;
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t);
@@ -8681,7 +8734,7 @@ function pyExportInit() {
     setTimeout(() => e.target.textContent = '📋 Copy', 1200);
   });
   document.getElementById('pyexp-dl').addEventListener('click', () => {
-    const b = new Blob([pyexpCode], {type: 'text/x-python'});
+    const b = new Blob([pyexpCode], {type: 'text/plain'});
     const u = URL.createObjectURL(b);
     const a = document.createElement('a');
     a.href = u; a.download = pyexpName; a.click();
@@ -8731,7 +8784,7 @@ function initV18XpathPane() {
                               xpath: expr, namespace, module, row_element, columns})
       }).then(r => r.json());
       if (!d.ok) { alert(d.error || 'export failed'); return; }
-      pyExportShow(d.code, d.filename, dev + ' · xpath · ' + src);
+      pyExportShow(d.code, d.filename, dev + ' · xpath · ' + src, { device_name: dev, kind: 'xpath', steps: [{ op: src, xpath: expr }] });
     } catch (e) { alert(String(e)); }
   });
 
@@ -9628,7 +9681,7 @@ function initV18Yang() {
     try {
       const r = await fetch('/api/devices'); const d = await r.json();
       const sel = document.getElementById('yang-nc-dev');
-      sel.innerHTML = (d.devices || []).map(x => `<option value="${escapeHtml(x.name)}">${escapeHtml(x.name)}</option>`).join('') || '<option value="">(no devices)</option>';
+      sel.innerHTML = netDevices(d.devices).map(x => `<option value="${escapeHtml(x.name)}">${escapeHtml(x.name)}</option>`).join('') || '<option value="">(no devices)</option>';
       ncDevicesLoaded = true;
     } catch (e) { setStatus('device list: ' + e.message, true); }
   }
@@ -11054,7 +11107,9 @@ function initV18Yang() {
         headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)})
         .then(r => r.json());
       if (!d.ok) { ncStatus(d.error || 'export failed', true); return; }
-      pyExportShow(d.code, d.filename, dev + ' · ' + payload.filter_type + ' · ' + op);
+      pyExportShow(d.code, d.filename, dev + ' · ' + payload.filter_type + ' · ' + op,
+        { device_name: dev, kind: payload.filter_type === 'xpath' ? 'xpath' : 'netconf',
+          steps: [{ op: op, xpath: payload.xpath || '', payload: payload.config_xml || payload.subtree_xml || '' }] });
       ncStatus('Python script generated — Copy or Download it.');
     } catch (e) { ncStatus(String(e), true); }
   });
@@ -11492,7 +11547,7 @@ function initV18Yang() {
   // forwarded ports), keep the choice, and give each option its RESTCONF host:port
   function rcHostOf(x) { const p = parseInt(x.port_restconf, 10) || 443; return (x.host || '') + (p === 443 ? '' : ':' + p); }
   async function fillApiDevs(id) {
-    try { const r = await fetch('/api/devices'); const d = await r.json(); apiDevices = d.devices || []; } catch (e) {}
+    try { const r = await fetch('/api/devices'); const d = await r.json(); apiDevices = netDevices(d.devices); } catch (e) {}
     const sel = document.getElementById(id);
     if (!sel) return;
     const keep = sel.value;

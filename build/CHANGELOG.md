@@ -1,3 +1,79 @@
+## hitech_automation_ai.1.87.2 — 2026-12-29
+
+- **Ansible export for ACI:** a request to an APIC (`/api/mo/...`, `/api/class/...`) becomes a playbook with `cisco.aci.aci_rest`,
+  which logs in by itself: no token, no cookie. The login request (`aaaLogin`) is not exported, because its body holds the password.
+- **Ansible export for a Nexus, NETCONF edit:** the playbook has a `get_filter`. `netconf_config` reads the config before and after
+  the change, and a Nexus refuses to give it without a filter.
+- The RESTCONF export finds the device by its address when none is picked (own login or a token).
+
+## hitech_automation_ai.1.87.1 — 2026-12-29
+
+- **Nexus and RESTCONF:** a Nexus (NX-OS 9.3) gives JSON only for the header `application/yang.data+json`, with a dot; for
+  `application/yang-data+json` it answers in XML. "RESTCONF defaults" now uses the right one for a Nexus.
+- The Ansible export for a Nexus uses `ansible.builtin.uri` for every RESTCONF request: `restconf_get` and `restconf_config` always
+  send the other header, and fail on the XML answer.
+
+## hitech_automation_ai.1.87.0 — 2026-12-29
+
+- **Every request can also be exported as an Ansible playbook**, next to the Python export: RESTCONF (tab `ansible` below the
+  response), NETCONF (Jinja2, XML and YANG pages), XPath, and the interactive CLI session.
+  - The playbook has its variables at the top, the `inventory.yml` as a comment, and the commands to run it. The login comes from
+    `DEVICE_USERNAME` and `DEVICE_PASSWORD`; it is never written into the file.
+  - Every playbook registers the answer and prints it with `ansible.builtin.debug`, also when the device refuses the request.
+  - Modules: `restconf_get` and `restconf_config` (POST, DELETE), `uri` for PUT and PATCH, `netconf_get`, `netconf_config` and
+    `netconf_rpc` (XPath with prefixes), `ios_command`, `ios_config`, `nxos_command`, `nxos_config`.
+  - `restconf_config` compares with the device first and sends only the difference, so it cannot send a PUT or a PATCH as written,
+    and it does not return the status code of a success (201 or 204). `uri` does both.
+- **NETCONF page:** a `<filter>` without its NETCONF namespace was refused by the device (`unknown-element`). The app adds it.
+
+## hitech_automation_ai.1.86.7 — 2026-12-29
+
+- **AI Chat and the APIC:** the name of an EPG such as `Subnet-192.168.161.0` was taken for a subnet. The EPG lists now say that
+  they hold no subnets and where to ask for them.
+
+## hitech_automation_ai.1.86.6 — 2026-12-29
+
+- **AI Chat and the APIC: an empty answer is an answer.** Asked for the subnets of a tenant that has none, the model kept
+  searching until the limit, or showed the subnets of another tenant. The tool now says that the tenant has none.
+- `apic_list` has `epg_bridge_domains` (the bridge domain of each EPG), and takes a class name such as `fvSubnet`.
+- `apic_query` takes a class and a DN together: the objects of that class below that DN.
+
+## hitech_automation_ai.1.86.5 — 2026-12-29
+
+- **Devices knows the APIC (ACI controller).** `os: aci` with `connections: https:` was skipped, so apic1 was missing from the
+  list. It is there now, + Add has the type `cisco-apic` (one port, HTTPS), and its login goes to `secrets.conf` like the others.
+  A new password for apic1 is written to its own variable, for example `APIC_PASSWORD`.
+- **AI Chat reads the APIC:** `apic_list` (tenants, VRFs, bridge domains, EPGs, contracts, faults, nodes ...) and `apic_query`
+  (any class or DN). Only GET. Changes stay with Terraform, Ansible and the RESTCONF page.
+- Ansible's inventory from Devices has the group `apic` with it. The NETCONF, CLI, XPath and YANG device lists leave it out,
+  because an APIC does not speak those; asking anyway gives a clear message.
+- Online: a lab with ACI puts its own APIC in the user's Devices list as apic1.
+
+## hitech_automation_ai.1.86.4 — 2026-12-29
+
+- **Devices: + Add, edit and delete work with a pyATS testbed too.** Save ended with "Existing inventory is in pyATS format".
+  Now only the lines of that device change in `devices.yaml`: comments, `%ENV{...}` and the other devices stay as they are.
+  The file before the change is `devices.yaml.bak`.
+- **The login is typed once and never shown again.** The username and the password go to `secrets.conf` (the systemd drop-in of
+  the service), or to `secrets.yaml` where there is none (Docker, the public site). `devices.yaml` gets only their names,
+  `%ENV{CAT9KV74_USERNAME}` and `%ENV{CAT9KV74_PASSWORD}`. They work at once, without a restart. Editing with an empty username or
+  password keeps the saved one; deleting a device removes its own login when no other device uses it.
+- **No page and no API answer has a device's username or password.** YANG → RESTCONF-YANG → export wrote both into the curl and
+  Python code: now `DEVICE_USERNAME` and `DEVICE_PASSWORD` from the terminal, as in the other exports.
+
+## hitech_automation_ai.1.86.3 — 2026-12-28
+
+- **Your lab's devices are found by themselves.** After a lab started, `{{cat8Kv71}}`, `{{cat9Kv74}}` … kept 192.168.89.x until
+  "Lab devices" was opened, so RESTCONF ended with "ConnectTimeout". The site now looks every minute, and when you come back
+  to the tab; the variables change without reloading the page.
+
+## hitech_automation_ai.1.86.2 — 2026-12-27
+
+- **Lab devices lists only the devices of your router lab.** A CCNP student who chose cat9Kv74 saw cat8Kv71, cat8Kv72 and
+  nx9K73. The panel, the Devices list and the RESTCONF variables now follow the choice, cat9Kv74 included
+  (SSH 22074, NETCONF 18304, RESTCONF 14434 at your CML). A lab without a choice has the three devices, as before.
+- The Nexus port fix runs only when the lab has nx9K73.
+
 ## hitech_automation_ai.1.86.1 — 2026-12-26
 
 - **NETCONF-YANG shows the loading progress like Explore-YANG:** files read, the module being parsed, the seconds, and at the end

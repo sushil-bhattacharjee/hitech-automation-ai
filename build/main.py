@@ -101,7 +101,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.86.1"
+APP_VERSION = "hitech_automation_ai.1.87.2"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -208,7 +208,7 @@ AGENT_SYSTEM_PROMPT = (
     "RAW OUTPUT HANDLING:\n"
     "  When a tool returns text wrapped between [RAW_CLI_OUTPUT ...] / "
     "[END_RAW_CLI_OUTPUT], or [RAW_XML_OUTPUT ...] / [END_RAW_XML_OUTPUT], "
-    "or [RAW_RESTCONF_OUTPUT ...] / [END_RAW_RESTCONF_OUTPUT] markers, that is "
+    "or [RAW_APIC_OUTPUT ...], or [RAW_RESTCONF_OUTPUT ...] / [END_RAW_RESTCONF_OUTPUT] markers, that is "
     "raw text from the device. Echo it back to the user inside a fenced code "
     "block VERBATIM when they ask for raw / xml / json / payload output. "
     "Otherwise you may summarise, but the raw text remains available if needed.\n"
@@ -235,6 +235,15 @@ AGENT_SYSTEM_PROMPT = (
     "    - propose_restconf_patch      — Merge into resource (REQUIRES approval)\n"
     "    - propose_restconf_delete     — Delete resource (REQUIRES approval)\n"
     "    - apply_restconf_change       — Commit an approved RESTCONF proposal\n"
+    "  ACI / Cisco APIC (1.86.5, read-only; only for devices of type cisco-apic):\n"
+    "    - apic_list                   — tenants, vrfs, bridge_domains, epgs, contracts, faults, nodes ...\n"
+    "    - apic_query                  — any ACI class or DN (GET)\n"
+    "    An object belongs to the tenant in its dn (uni/tn-NAME/...). Same names or addresses exist in several tenants: "
+    "never report an object under a tenant that is not in its dn.\n"
+    "    Subnets come only from what=subnets (fvSubnet). Never read a subnet or a mask out of the name of an EPG or a bridge domain.\n"
+    "    Changes on the APIC are NOT possible from here: point to Terraform, Ansible or the RESTCONF page.\n"
+    "    The exact names there: Ansible cisco.aci.aci_tenant, aci_vrf, aci_bd, aci_epg (host: the APIC address, username, password, "
+    "validate_certs: false); Terraform provider CiscoDevNet/aci, resources aci_tenant, aci_vrf, aci_bridge_domain.\n"
     "\n"
     "Plan briefly, call the tool(s) you need, then summarise the findings clearly. "
     "When you have enough information, stop calling tools and give a final answer. "
@@ -525,7 +534,7 @@ def api_send(req: SendRequest):
             s1_xml = rewrite_nc_operation(req.config_xml, req.step1_op)
             s2_xml = rewrite_nc_operation(req.config_xml, req.step2_op)
 
-        out_log.append(f"Connecting to {req.device.host}:{req.device.port} as {req.device.username}")
+        out_log.append(f"Connecting to {req.device.host}:{req.device.port}")
         with manager.connect(**_connect_kwargs(req.device)) as m:
             out_log.append(f"Connected. session-id={m.session_id}")
 
@@ -622,7 +631,7 @@ def api_send_cli(req: CliSendRequest):
     steps: list[dict] = []
 
     try:
-        out_log.append(f"Connecting to {req.device.host}:{req.device.port} as {req.device.username} ({req.device.device_type})")
+        out_log.append(f"Connecting to {req.device.host}:{req.device.port} ({req.device.device_type})")
         with ConnectHandler(**_netmiko_kwargs(req.device)) as conn:
             if req.device.secret:
                 conn.enable()
@@ -716,6 +725,10 @@ def api_netconf_send(req: NetconfSendThin):
     d = _inventory.get_device(req.device_name)
     if not d:
         raise HTTPException(400, f"unknown device {req.device_name!r}")
+    if _inventory.wrong_kind(d):
+        raise HTTPException(400, _inventory.wrong_kind(d))
+    if req.operation != "edit-config":       # 1.87.0: <filter> typed without its namespace: the device refuses it
+        req.payload = re.sub(r'^(\s*<filter\b)(?![^>]*\sxmlns=)', r'\1 xmlns="urn:ietf:params:xml:ns:netconf:base:1.0"', req.payload)
     from tools import netconf_tools as _nctools
     device = DeviceInfo(
         host=d.host,
@@ -760,6 +773,8 @@ def api_netconf_validate(req: NetconfValidateThin):
     d = _inventory.get_device(req.device_name)
     if not d:
         raise HTTPException(400, f"unknown device {req.device_name!r}")
+    if _inventory.wrong_kind(d):
+        raise HTTPException(400, _inventory.wrong_kind(d))
     if not (req.payload or "").strip():
         raise HTTPException(400, "payload is empty")
     from tools import netconf_tools as _nctools
@@ -772,7 +787,7 @@ def api_netconf_validate(req: NetconfValidateThin):
     )
     log_lines: list[str] = []
     try:
-        log_lines.append(f"Connecting to {device.host}:{device.port} as {device.username}")
+        log_lines.append(f"Connecting to {device.host}:{device.port}")
         with manager.connect(**_connect_kwargs(device)) as m:
             log_lines.append(f"Connected. session-id={m.session_id}")
             caps = " ".join(m.server_capabilities)
@@ -804,6 +819,8 @@ def api_cli_send(req: CliSendThin):
     d = _inventory.get_device(req.device_name)
     if not d:
         raise HTTPException(400, f"unknown device {req.device_name!r}")
+    if _inventory.wrong_kind(d):
+        raise HTTPException(400, _inventory.wrong_kind(d))
     device = CliDeviceInfo(
         host=d.host,
         port=d.port_ssh,
@@ -929,6 +946,8 @@ def _cli_interactive_open_impl(req: CliInteractiveOpen):
     d = _inventory.get_device(req.device_name)
     if not d:
         raise HTTPException(400, f"unknown device {req.device_name!r}")
+    if _inventory.wrong_kind(d):
+        raise HTTPException(400, _inventory.wrong_kind(d))
     if getattr(d, "read_only", True):
         raise HTTPException(403, f"device {req.device_name!r} is read-only; interactive CLI (which can run reload/erase/config) is blocked. Set read_only: false to allow.")
     device = CliDeviceInfo(
@@ -1397,6 +1416,7 @@ async def api_list_devices():
     devs = _inventory.load_devices()
     return {
         "devices": [_inventory.safe_describe(d) for d in devs],
+        "secrets_place": _inventory.secrets_place(),
         "inventory_path": str(_inventory.INVENTORY_FILE),
         "count": len(devs),
     }
@@ -1450,7 +1470,7 @@ async def api_vpn_disconnect():
 
 
 # v1.7.0: device CRUD from the Manage Devices GUI panel.
-# These routes refuse to overwrite a file in pyATS format unless force=true.
+# 1.86.4: the file keeps its format, flat list or pyATS testbed.
 class DeviceUpsert(BaseModel):
     name: str
     host: str
@@ -1475,7 +1495,7 @@ async def api_upsert_device(payload: DeviceUpsert):
             payload.model_dump(exclude={"force_format_switch"}),
             force_format_switch=bool(payload.force_format_switch),
         )
-        return {"ok": True, "device": _inventory.safe_describe(d)}
+        return {"ok": True, "device": _inventory.safe_describe(d), "secrets_place": _inventory.secrets_place()}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -1494,11 +1514,9 @@ async def api_delete_device(name: str):
 
 @app.get("/api/devices/connect-info/{name}")
 async def api_device_connect_info(name: str, transport: str = "netconf"):
-    """Return non-password connection info for a named device.
+    """Return the address and ports of a named device.
 
-    Used by the GUI's "Pick device" dropdown to auto-fill host/port/username
-    fields. The password is NEVER returned — the form keeps the user's
-    typed password (or empty for them to type).
+    Neither the username (1.86.4) nor the password is returned: the server uses the saved login itself.
 
     `transport` is "netconf" (default, port 830) or "cli" (port 22).
     """
@@ -1512,7 +1530,7 @@ async def api_device_connect_info(name: str, transport: str = "netconf"):
         "port": port,
         "port_netconf": d.port_netconf,
         "port_ssh": d.port_ssh,
-        "username": d.username,
+        "username_configured": bool(d.username),
         "device_type": d.device_type,
         "read_only": d.read_only,
         "password_configured": bool(d.password),
@@ -1970,6 +1988,25 @@ def _build_export_snippets(method: str, url: str, headers: dict,
     return {"curl": curl, "requests": requests_code, "httpclient": httpclient_code}
 
 
+def _ansible_rc(req, url: str, headers: dict, body) -> str:
+    """1.87.0: the request as an Ansible playbook (no login in it)."""
+    from urllib.parse import urlencode, urlsplit
+    from tools import ansible_export
+    if req.params:
+        url += ("&" if "?" in url else "?") + urlencode(req.params)
+    name = getattr(req, "device_name", None)
+    d = _inventory.get_device(name) if name else None
+    if not d:                                    # no device picked (own login, APIC token): find it by its address
+        h = urlsplit(url).hostname
+        d = next((x for x in _inventory.load_devices() if h and x.host == h), None)
+        name = d.name if d else name
+    try:
+        return ansible_export.restconf(name or "device", d.host if d else "", req.method, url, headers, body, req.verify_tls,
+                                       d.device_type if d else "")[0]
+    except Exception as e:                       # an export must never break the request itself
+        return f"# No playbook for this request: {type(e).__name__}: {e}"
+
+
 @app.post("/api/restconf-execute")
 async def api_restconf_execute(req: RestconfExecuteRequest):
     """Execute a Postman-style RESTCONF request. Returns response + headers + timing."""
@@ -2029,9 +2066,13 @@ async def api_restconf_execute(req: RestconfExecuteRequest):
     # v1.28.0 issue-1: do NOT auto-inject RESTCONF defaults unless explicitly requested.
     # Emit only the headers the user actually set (matters for APIC/ACI which isn't YANG).
     if req.restconf_defaults:
-        headers_out.setdefault("Accept", "application/yang-data+json")
+        # 1.87.1: a Nexus gives JSON only for yang.data+json (with a dot)
+        dv = _inventory.get_device(req.device_name) if req.device_name else None
+        nexus = "/Cisco-NX-OS-" in final_uri or bool(dv and dv.device_type == "cisco-nxos")
+        media = "application/yang.data+json" if nexus else "application/yang-data+json"
+        headers_out.setdefault("Accept", media)
         if final_payload:
-            headers_out.setdefault("Content-Type", "application/yang-data+json")
+            headers_out.setdefault("Content-Type", media)
 
     _audit.log_event("restconf_execute_ui",
                     method=req.method, uri=final_uri,
@@ -2106,6 +2147,7 @@ async def api_restconf_execute(req: RestconfExecuteRequest):
                 out["export"] = _build_export_snippets(
                     req.method, final_uri, headers_out,
                     dict(req.params or {}), final_payload, req.verify_tls)
+                out["export"]["ansible"] = _ansible_rc(req, final_uri, headers_out, final_payload)
             return out
     except httpx.RequestError as e:
         elapsed_ms = int((time.monotonic() - t0) * 1000)
@@ -3455,6 +3497,8 @@ async def api_netconf_xpath(req: NetconfXpathRequest):
     d = devs.get(req.device_name)
     if not d:
         raise HTTPException(400, f"unknown device {req.device_name!r}")
+    if _inventory.wrong_kind(d):
+        raise HTTPException(400, _inventory.wrong_kind(d))
 
     # v1.48.1: the textarea preserves newlines/indentation. An XPath typed across
     # several lines reached the device with an embedded newline, and IOS-XE
@@ -3597,6 +3641,8 @@ def _yang_resolve_device(device_name: str):
     d = _inventory.get_device(device_name)
     if not d:
         raise HTTPException(400, f"unknown device {device_name!r}")
+    if _inventory.wrong_kind(d):
+        raise HTTPException(400, _inventory.wrong_kind(d))
     from tools import netconf_tools as _nctools
     return d, _nctools._ncclient_device_name(d.device_type)
 
@@ -3909,6 +3955,8 @@ def api_yang_rc_export(req: RcExportReq):
     d = next((x for x in _inventory.load_devices() if x.name == req.device_name), None)
     if not d:
         raise HTTPException(400, f"unknown device {req.device_name!r}")
+    if _inventory.wrong_kind(d):
+        raise HTTPException(400, _inventory.wrong_kind(d))
     port = int(d.port_restconf or 443)
     base = f"https://{d.host}" + ("" if port == 443 else f":{port}")
     media = (req.media or "application/yang-data+json").strip()
@@ -3928,12 +3976,13 @@ def api_yang_rc_export(req: RcExportReq):
         items.append((it.method, uri, body))
 
     if req.fmt == "curl":
-        out = [f"# {len(items)} RESTCONF request(s) to {req.device_name} ({base})", ""]
+        out = [f"# {len(items)} RESTCONF request(s) to {req.device_name} ({base})",
+               "# First, in this terminal:  export DEVICE_USERNAME=...   and   read -rsp 'Password: ' DEVICE_PASSWORD; export DEVICE_PASSWORD", ""]
         for n, (m, uri, body) in enumerate(items, 1):
             q = lambda t: "'" + str(t).replace("'", "'\\''") + "'"     # shell single quotes
             out.append(f"# {n}. {m} {uri}")
             lines = [f"curl -sk -i -X {m} {q(base + uri)}",
-                     f"  -u {q(f'{d.username}:{d.password}')}",
+                     "  -u \"$DEVICE_USERNAME:$DEVICE_PASSWORD\"",
                      f"  -H 'Accept: {media}'"]
             if body:
                 lines.append(f"  -H 'Content-Type: {media}'")
@@ -3943,13 +3992,15 @@ def api_yang_rc_export(req: RcExportReq):
         code, fn = "\n".join(out), f"{req.device_name}_restconf.sh"
     else:
         py = ['"""RESTCONF requests to ' + req.device_name + ' (exported from Software-AI, YANG > RESTCONF-YANG)."""',
+              "import os",
+              "",
               "import requests",
               "import urllib3",
               "",
               "urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)   # lab device: self-signed certificate",
               "",
               f"BASE = {_json.dumps(base)}",
-              f"AUTH = ({_json.dumps(d.username)}, {_json.dumps(d.password)})   # username, password",
+              "AUTH = (os.environ[\"DEVICE_USERNAME\"], os.environ[\"DEVICE_PASSWORD\"])   # set them in the terminal first",
               "HEADERS = {",
               f"    \"Accept\": {_json.dumps(media)},",
               f"    \"Content-Type\": {_json.dumps(media)},",
@@ -4076,6 +4127,8 @@ async def api_restconf_proxy(req: RestconfProxyReq):
     d = next((x for x in _inventory.load_devices() if x.name == req.device_name), None)
     if not d:
         return JSONResponse({"ok": False, "error": f"unknown device {req.device_name!r} (refresh the device list)"}, status_code=404)
+    if _inventory.wrong_kind(d):
+        return JSONResponse({"ok": False, "error": _inventory.wrong_kind(d)}, status_code=400)
     m = req.method.upper()
     if m not in ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"):
         return JSONResponse({"ok": False, "error": "method not allowed"}, status_code=400)
@@ -4161,6 +4214,8 @@ def api_yang_run_rpc(req: YangRunRpcReq):
         d = _inventory.get_device(req.device_name)
         if not d:
             raise HTTPException(400, f"unknown device {req.device_name!r}")
+        if _inventory.wrong_kind(d):
+            raise HTTPException(400, _inventory.wrong_kind(d))
         from tools import netconf_tools as _nct
         from ncclient import manager
         from lxml import etree
@@ -4230,6 +4285,41 @@ def api_export_python(req: PyExportReq):
                          filter_type=req.filter_type)
         return {"ok": True, "code": code,
                 "filename": f"{req.device_name}_{req.filter_type}_query.py"}
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=200)
+
+
+class AnsibleExportReq(BaseModel):
+    device_name: str
+    kind: str                        # netconf | xpath | cli
+    steps: list[dict]
+
+
+@app.post("/api/export/ansible")
+def api_export_ansible(req: AnsibleExportReq):
+    """1.87.0: the same export as an Ansible playbook."""
+    try:
+        from tools import ansible_export, py_export
+        d = _inventory.get_device(req.device_name)
+        host = d.host if d else req.device_name
+        kind = d.device_type if d else "cisco-iosxe"
+        if not req.steps:
+            raise ValueError("nothing to export yet")
+        if req.kind == "cli":
+            code, name = ansible_export.cli(req.device_name, host, getattr(d, "port_ssh", 22), kind, req.steps)
+        else:
+            ns = {}
+            for st in req.steps:
+                if st.get("xpath"):
+                    st["xpath"] = py_export.normalize_xpath(st["xpath"])
+                    if d:
+                        from tools import netconf_tools as _nct
+                        if _nct.xpath_prefixes(st["xpath"]):
+                            ns.update(_nct.xpath_ns_for_device(d, st["xpath"]) or {})
+            code, name = ansible_export.netconf(req.device_name, host, getattr(d, "port_netconf", 830), kind, req.steps,
+                                                xpath_ns=ns, suffix="xpath" if req.kind == "xpath" else "netconf")
+        _audit.log_event("export_ansible", device=req.device_name, filter_type=req.kind)
+        return {"ok": True, "code": code, "filename": name}
     except Exception as e:
         return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=200)
 

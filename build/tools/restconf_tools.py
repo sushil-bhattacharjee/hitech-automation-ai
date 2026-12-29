@@ -296,7 +296,8 @@ def _resolve_device(name: str) -> tuple[Optional[inventory.Device], Optional[str
     devices = inventory.load_devices()
     for d in devices:
         if d.name == name:
-            return d, None
+            why = inventory.wrong_kind(d)
+            return (None, why) if why else (d, None)
     if devices:
         names = ", ".join(d.name for d in devices)
         return None, f"unknown device {name!r}. Known: {names}"
