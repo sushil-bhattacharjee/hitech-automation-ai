@@ -834,6 +834,91 @@ async def tool_validate_config_xml(args: dict) -> str:
     return result
 
 
+# 1.89.0: the diff in the approval window shows only the part of the config that the payload touches, before and after the merge.
+# Before, the payload was compared with the whole running config, so everything looked as if it would be removed.
+_XML_KEYS = ("name", "id", "vrf-name", "number", "seq", "sequence", "prefix", "area-id")
+
+
+def _ln(e) -> str:
+    return e.tag.rsplit("}", 1)[-1] if isinstance(e.tag, str) else ""
+
+
+def _kids(e) -> list:
+    return [c for c in e if isinstance(c.tag, str)]
+
+
+def _xml_key(e):
+    """The key leaf of a list entry, or None."""
+    return next((c for k in _XML_KEYS for c in _kids(e) if _ln(c) == k and not _kids(c) and (c.text or "").strip()), None)
+
+
+def _payload_filter(config_xml: str) -> str:
+    """A subtree filter for exactly the entries that the payload touches."""
+    from lxml import etree
+
+    def cut(e):
+        out, kids = etree.Element(e.tag), _kids(e)
+        key = _xml_key(e) if kids else None
+        for c in [key] if key is not None else []:
+            etree.SubElement(out, c.tag).text = c.text
+        if key is None:
+            for c in kids:
+                out.append(cut(c))
+        return out
+    root = etree.fromstring(config_xml.encode("utf-8"))
+    return "".join(etree.tostring(cut(c), encoding="unicode") for c in _kids(root))
+
+
+def _merge_xml(cur, new) -> None:
+    import copy
+    for n in _kids(new):
+        op = next((v for k, v in n.attrib.items() if k.endswith("}operation") or k == "operation"), "merge")
+        key = _xml_key(n) if _kids(n) else None
+        same = [c for c in _kids(cur) if c.tag == n.tag]
+        if key is not None:
+            same = [c for c in same if any(_ln(k) == _ln(key) and (k.text or "").strip() == key.text.strip() for k in _kids(c))]
+        have = same[0] if same else None
+        if op in ("remove", "delete"):
+            if have is not None:
+                cur.remove(have)
+        elif have is None or op == "replace":
+            add = copy.deepcopy(n)
+            for gone in [x for x in add.iter() if isinstance(x.tag, str) and any(
+                    (k.endswith("}operation") or k == "operation") and v in ("remove", "delete") for k, v in x.attrib.items())]:
+                if gone.getparent() is not None:
+                    gone.getparent().remove(gone)
+            if have is not None:
+                cur.replace(have, add)
+            else:
+                cur.append(add)
+        elif not _kids(n):
+            if not _kids(have):
+                have.text = n.text
+        else:
+            _merge_xml(have, n)
+
+
+def _plain_xml(e, depth: int = 0) -> list:
+    """Indented lines without namespaces, easy to read in a diff."""
+    pad, kids, tag = "  " * depth, _kids(e), _ln(e)
+    if not kids:
+        t = (e.text or "").strip()
+        return [f"{pad}<{tag}>{t}</{tag}>" if t else f"{pad}<{tag}/>"]
+    return [f"{pad}<{tag}>"] + [l for c in kids for l in _plain_xml(c, depth + 1)] + [f"{pad}</{tag}>"]
+
+
+def _merge_diff(current_xml: str, config_xml: str) -> str:
+    import copy
+    from lxml import etree
+    cur = etree.fromstring(current_xml.encode("utf-8"))
+    after = copy.deepcopy(cur)
+    _merge_xml(after, etree.fromstring(config_xml.encode("utf-8")))
+    text = lambda r: "\n".join(l for c in _kids(r) for l in _plain_xml(c))
+    if text(cur) == text(after):
+        return "(no differences: the device already has this)"
+    return _make_simple_diff(text(cur), text(after))
+
+
 async def tool_propose_edit_config(args: dict) -> dict:
     """Stage an edit-config; return APPROVAL_PENDING marker for the agent loop."""
     d, err = _resolve_device(args.get("device_name", ""))
@@ -855,15 +940,12 @@ async def tool_propose_edit_config(args: dict) -> dict:
         }
 
     # Fetch current config (best effort) for the diff display
-    current_xml = ""
     try:
-        current_xml = await _run_blocking(_sync_get_config, d, "none", "", "")
-        current_xml = _truncate(current_xml)
+        current_xml = await _run_blocking(_sync_get_config, d, "subtree", _payload_filter(config_xml), "")
+        diff_text = _merge_diff(current_xml, config_xml)
     except Exception as e:
-        log.warning("propose_edit_config: could not fetch current config for diff: %s", e)
-        current_xml = f"(could not fetch current config: {type(e).__name__}: {e})"
-
-    diff_text = _make_simple_diff(current_xml, config_xml)
+        log.warning("propose_edit_config: no diff: %s", e)
+        diff_text = f"(could not compare with the device: {type(e).__name__}. The change itself is in the payload below)"
     proposal_id = "prop_" + uuid.uuid4().hex[:12]
     _PENDING[proposal_id] = PendingProposal(
         proposal_id=proposal_id,

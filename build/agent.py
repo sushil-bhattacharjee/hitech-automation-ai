@@ -501,11 +501,19 @@ async def continue_agent(run_id: str, approved: bool, reason: str = "") -> Agent
     # v1.51.0: Cisco Modeling Labs (mcpprop_) and RESTCONF (rcprop_) proposals have
     # their own stores; before this, every approval went to the NETCONF store, so an
     # approved RESTCONF change was never applied.
-    if pid.startswith(("mcpprop_", "rcprop_")):
+    if pid.startswith(("mcpprop_", "rcprop_", "cliprop_")):
         if pid.startswith("mcpprop_"):
             from tools import mcp_bridge
             tool_message, is_err = await mcp_bridge.decide(pid, approved)
             step_tool = "cml_apply" if approved else "cml_proposal"
+        elif pid.startswith("cliprop_"):                 # 1.89.0: CLI (Netmiko)
+            from tools import cli_tools
+            res = await cli_tools.decide(pid, approved)
+            cp = cli_tools.get_proposal(pid)
+            tool_message = (f"User approved proposal {pid}. Result: {res}" if approved
+                            else _reject_message(pid, cp.device_name if cp else "(unknown)", reason))
+            is_err = approved and res.startswith("[error]")
+            step_tool = "apply_cli_config" if approved else "propose_cli_config"
         else:
             from tools.restconf_tools import (set_restconf_decision, tool_apply_restconf_change,
                                               get_restconf_proposal)
@@ -529,6 +537,8 @@ async def continue_agent(run_id: str, approved: bool, reason: str = "") -> Agent
             if pid.startswith("rcprop_"):
                 rp = get_restconf_proposal(pid)
                 rp_dev = rp.device_name if rp else None
+            elif pid.startswith("cliprop_"):
+                rp_dev = cp.device_name if cp else None
             return _stopped_rejected(paused, rp_dev)
         return await _continue_loop(paused)
 

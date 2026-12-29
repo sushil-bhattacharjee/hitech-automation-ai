@@ -433,6 +433,57 @@ def _json_diff(old: str, new: str, max_lines: int = 200) -> str:
     return "\n".join(out) if out else "(no differences: the device already has this)"
 
 
+_LIST_KEYS = ("name", "id", "number", "vrf", "vrf-name", "prefix", "seq", "sequence", "ip", "neighbor-id", "area-id", "index")
+
+
+def _bare(k: str) -> str:
+    return k.split(":", 1)[-1]
+
+
+def _merge(cur, new):
+    """What a RESTCONF merge makes of cur (names with or without the module prefix are the same)."""
+    if isinstance(cur, list) and isinstance(new, dict):
+        new = [new]
+    if isinstance(cur, dict) and isinstance(new, list) and len(new) == 1:
+        new = new[0]
+    if isinstance(cur, dict) and isinstance(new, dict):
+        out = dict(cur)
+        for k, v in new.items():
+            have = next((c for c in out if _bare(c) == _bare(k)), None)
+            if have is None:
+                out[k] = v
+            else:
+                out[have] = _merge(out[have], v)
+        return out
+    if isinstance(cur, list) and isinstance(new, list):
+        out = list(cur)
+        for item in new:
+            at = None
+            if isinstance(item, dict):
+                key = next((k for k in _LIST_KEYS if k in item), None)
+                at = next((i for i, c in enumerate(out) if key and isinstance(c, dict) and str(c.get(key)) == str(item[key])), None)
+            if at is not None:
+                out[at] = _merge(out[at], item)
+            elif item not in out:
+                out.append(item)
+        return out
+    return new
+
+
+def _after_merge(current_text: str, payload: str, method: str) -> str:
+    """The resource after a PATCH or POST as JSON, '' if it cannot be worked out."""
+    try:
+        cur, new = json.loads(current_text), json.loads(payload)
+        if method == "POST":                      # the payload is a child of the resource
+            if not (isinstance(cur, dict) and len(cur) == 1):
+                return ""
+            top = next(iter(cur))
+            return json.dumps({top: _merge(cur[top], new)}, indent=2)
+        return json.dumps(_merge(cur, new), indent=2)
+    except (ValueError, TypeError):
+        return ""
+
+
 async def _propose_write(args: dict, method: str) -> dict:
     """Shared core for propose_restconf_post/put/patch/delete."""
     d, err = _resolve_device(args.get("device_name", ""))
@@ -466,6 +517,8 @@ async def _propose_write(args: dict, method: str) -> dict:
         pretty_payload = json.dumps(json.loads(json_payload), indent=2)
     current_text = await _current_json(d, yang_path)
     proposed_text = "(resource removed)" if method == "DELETE" else pretty_payload
+    if method in ("PATCH", "POST"):               # 1.89.0: they only add and change; the rest of the resource stays
+        proposed_text = _after_merge(current_text, json_payload, method) or proposed_text
     diff_text = _json_diff(current_text, proposed_text)
 
     proposal_id = "rcprop_" + uuid.uuid4().hex[:12]

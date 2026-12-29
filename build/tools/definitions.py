@@ -9,7 +9,7 @@ AGENT_TOOLS: list[ToolDefinition] = [
     ToolDefinition(
         name="run_show_command",
         description=(
-            "Execute a read-only diagnostic command on a network device via SSH/CLI "
+            "Execute a read-only diagnostic command on a network device via SSH/CLI (to CONFIGURE by CLI use propose_cli_config) "
             "(Netmiko). Only `show`, `ping`, and `traceroute` commands are allowed — "
             "any attempt to modify configuration will be rejected. Returns the raw "
             "command output (truncated to ~150 lines if very long). Use this when "
@@ -139,10 +139,11 @@ def get_tool_definitions() -> list[ToolDefinition]:
     """
     from .netconf_tools import get_netconf_tool_definitions
     from .restconf_tools import RESTCONF_TOOLS
+    from .cli_tools import CLI_TOOLS      # 1.89.0: configuration by CLI (Netmiko), with approval
     from .apic_tools import APIC_TOOLS    # 1.86.5: ACI controller, read-only
     from . import netbox_tools            # 1.88.0: NetBox, the source of truth, read-only (when one is set up)
     from . import mcp_bridge              # v1.51.0: Cisco Modeling Labs via cml-mcp (when connected)
     return (list(AGENT_TOOLS) + list(get_netconf_tool_definitions()) + list(RESTCONF_TOOLS)
-            + list(APIC_TOOLS)
+            + list(CLI_TOOLS) + list(APIC_TOOLS)
             + netbox_tools.tool_definitions()
             + mcp_bridge.tool_definitions())

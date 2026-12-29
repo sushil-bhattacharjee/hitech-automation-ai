@@ -3040,22 +3040,34 @@ out-octets = state/counters/out-octets</textarea>
 <!-- ============================================================ -->
 <!-- v1.4.0: NETCONF write-tool approval modal                    -->
 <!-- ============================================================ -->
+<style>
+  .ap-grip { position:absolute; touch-action:none; }
+  .ap-grip[data-g=n] { top:0; left:12px; right:12px; height:5px; cursor:ns-resize; }
+  .ap-grip[data-g=s] { bottom:0; left:12px; right:12px; height:7px; cursor:ns-resize; }
+  .ap-grip[data-g=e] { right:0; top:12px; bottom:16px; width:7px; cursor:ew-resize; }
+  .ap-grip[data-g=w] { left:0; top:12px; bottom:12px; width:7px; cursor:ew-resize; }
+  .ap-grip[data-g=ne] { top:0; right:0; width:12px; height:12px; cursor:nesw-resize; }
+  .ap-grip[data-g=nw] { top:0; left:0; width:12px; height:12px; cursor:nwse-resize; }
+  .ap-grip[data-g=sw] { bottom:0; left:0; width:14px; height:14px; cursor:nesw-resize; }
+  .ap-grip[data-g=se] { bottom:0; right:0; width:18px; height:18px; cursor:nwse-resize;
+    background:linear-gradient(135deg, transparent 50%, #94a3b8 50%, #94a3b8 58%, transparent 58%, transparent 70%, #94a3b8 70%, #94a3b8 78%, transparent 78%); }
+</style>
 <div id="approval-modal-backdrop" style="
     display:none; position:fixed; top:0; left:0; right:0; bottom:0;
     background:rgba(15,23,42,0.15); z-index:9999; pointer-events:none;  /* 1.74.4: page and chat stay usable */
     align-items:center; justify-content:center;
   ">
-  <div id="approval-modal" style="pointer-events:auto; position:relative;
-      background:white; border-radius:8px; width:min(900px, 92vw);
-      max-height:88vh; display:flex; flex-direction:column;
+  <div id="approval-modal" style="pointer-events:auto; position:fixed; box-sizing:border-box;
+      background:white; border-radius:8px; width:min(900px, 92vw); min-width:360px; min-height:300px;
+      max-width:99vw; max-height:99vh; display:flex; flex-direction:column;
       box-shadow:0 12px 40px rgba(0,0,0,0.25); overflow:hidden;
     ">
-    <div id="approval-drag" title="Drag to move" style="padding:14px 18px; background:#fef3c7; border-bottom:1px solid #fcd34d;
+    <div id="approval-drag" title="Drag to move · double-click: normal size" style="padding:14px 18px; background:#fef3c7; border-bottom:1px solid #fcd34d;
                 display:flex; justify-content:space-between; align-items:center; cursor:move; user-select:none;">
       <div>
         <div style="font-weight:700; font-size:15px; color:#78350f;">
           ⚠️ Approval Required — <span id="approval-kind">NETCONF</span> Write
-          <span style="font-weight:400; font-size:11px; color:#92400e;">(drag to move)</span>
+          <span style="font-weight:400; font-size:11px; color:#92400e;">(drag to move, pull an edge or a corner to resize, double-click: normal size)</span>
         </div>
         <div style="font-size:12px; color:#92400e; margin-top:2px;">
           The agent wants to commit a change to a device. Review the diff below before approving.
@@ -3076,14 +3088,14 @@ out-octets = state/counters/out-octets</textarea>
       </div>
     </div>
 
-    <div style="padding:0; flex:1; overflow:auto; background:#fafafa;">
+    <div id="approval-body" style="padding:0; flex:1 1 auto; min-height:0; overflow:auto; background:#fafafa;">
       <div style="padding:10px 18px 4px; font-weight:600; font-size:12px; color:var(--muted);">
         DIFF (current → proposed)
       </div>
       <pre id="approval-diff" style="
         margin:0 18px 12px; padding:10px; background:white; border:1px solid var(--border);
         border-radius:4px; font-family:monospace; font-size:12px; white-space:pre;
-        overflow:auto; max-height:240px; line-height:1.4;">—</pre>
+        overflow:auto; resize:both; box-sizing:border-box; min-width:200px; min-height:70px; line-height:1.4;">—</pre>
 
       <div id="approval-payload-label" style="padding:6px 18px 4px; font-weight:600; font-size:12px; color:var(--muted);">
         PROPOSED PAYLOAD
@@ -3091,7 +3103,7 @@ out-octets = state/counters/out-octets</textarea>
       <pre id="approval-xml" style="
         margin:0 18px 14px; padding:10px; background:#0f172a; color:#e2e8f0;
         border-radius:4px; font-family:monospace; font-size:11.5px; white-space:pre;
-        overflow:auto; max-height:260px; line-height:1.4;">—</pre>
+        overflow:auto; resize:both; box-sizing:border-box; min-width:200px; min-height:70px; line-height:1.4;">—</pre>
     </div>
 
     <div style="padding:12px 18px; border-top:1px solid var(--border);
@@ -3105,6 +3117,9 @@ out-octets = state/counters/out-octets</textarea>
         ✓ Approve &amp; Commit
       </button>
     </div>
+    <!-- 1.89.0: edges and corners to resize the window -->
+    <div class="ap-grip" data-g="n"></div><div class="ap-grip" data-g="s"></div><div class="ap-grip" data-g="e"></div><div class="ap-grip" data-g="w"></div>
+    <div class="ap-grip" data-g="ne"></div><div class="ap-grip" data-g="nw"></div><div class="ap-grip" data-g="sw"></div><div class="ap-grip" data-g="se"></div>
   </div>
 </div>
 
@@ -3823,7 +3838,7 @@ function openApprovalModal(runId, proposal) {
     label = 'PROPOSED PAYLOAD (NETCONF <config> XML)';
     payload = prettyXml(proposal.config_xml);
   } else if (proposal.commands || proposal.config_commands) {
-    label = 'PROPOSED CLI COMMANDS';
+    label = 'PROPOSED CLI COMMANDS (Netmiko, configuration mode)';
     payload = prettyArgValue('commands', proposal.commands || proposal.config_commands).text;
   } else if (proposal.payload_text) {
     payload = proposal.payload_text;
@@ -3833,9 +3848,9 @@ function openApprovalModal(runId, proposal) {
   document.getElementById('approval-kind').textContent =
     label.includes('RESTCONF') ? 'RESTCONF' : label.includes('CLI') ? 'CLI' : 'NETCONF';
   document.getElementById('approval-reason').value = '';
-  resetApprovalPos();
   document.getElementById('approval-xml').textContent = payload || '(no payload)';
   document.getElementById('approval-modal-backdrop').style.display = 'flex';
+  resetApprovalPos();       // after it is shown: it needs the size
 }
 
 function closeApprovalModal() {
@@ -3894,21 +3909,95 @@ async function submitApprovalDecision(approved) {
   }
 }
 
-// 1.74.4: drag the approval window by its yellow header
+// 1.74.4: drag the approval window by its yellow header. 1.89.0: resize it at every edge and corner; the two boxes inside follow, and
+// each one has its own corner (resize:both). The size is kept for the next proposal; double-click on the header = normal size.
 let resetApprovalPos = () => {};
 function initApprovalDrag() {
-  const bar = document.getElementById('approval-drag'), box = document.getElementById('approval-modal');
-  let sx = 0, sy = 0, ox = 0, oy = 0;
-  bar.addEventListener('mousedown', e => {
-    if (e.target.closest('button')) return;           // the ✕ still closes
-    sx = e.clientX - ox; sy = e.clientY - oy;
-    const move = ev => { ox = ev.clientX - sx; oy = ev.clientY - sy;
-                         box.style.transform = `translate(${ox}px, ${oy}px)`; };
-    const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); };
-    document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+  const $a = id => document.getElementById(id);
+  const bar = $a('approval-drag'), box = $a('approval-modal'), body = $a('approval-body');
+  const panes = [$a('approval-diff'), $a('approval-xml')];
+  const NORMAL = [240, 260], MIN_W = 360, MIN_H = 300;
+  const vw = () => window.innerWidth, vh = () => window.innerHeight;
+  const inside = () => {                                   // the header stays on the screen
+    const r = box.getBoundingClientRect();
+    box.style.left = Math.min(Math.max(r.left, 80 - r.width), vw() - 80) + 'px';
+    box.style.top = Math.min(Math.max(r.top, 0), vh() - 50) + 'px';
+  };
+  const centre = () => {
+    const r = box.getBoundingClientRect();
+    box.style.left = Math.max(0, (vw() - r.width) / 2) + 'px';
+    box.style.top = Math.max(0, (vh() - r.height) / 2) + 'px';
+  };
+  const normal = () => {
+    box.style.width = 'min(900px, 92vw)'; box.style.height = '';
+    panes.forEach((p, i) => { p.style.width = ''; p.style.height = Math.min(NORMAL[i], vh() * 0.29) + 'px'; });
+    try { localStorage.removeItem('hitech.approvalSize'); } catch (e) {}
+  };
+  const keep = () => {
+    try { localStorage.setItem('hitech.approvalSize', JSON.stringify({ w: box.offsetWidth, p: panes.map(p => p.offsetHeight) })); } catch (e) {}
+  };
+  // follow the mouse until it is released
+  const track = (e, onMove, onUp) => {
+    const move = ev => onMove(ev.clientX - e.clientX, ev.clientY - e.clientY);
+    const up = () => { document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up);
+                       document.body.style.userSelect = ''; if (onUp) onUp(); };
+    document.body.style.userSelect = 'none';
+    document.addEventListener('pointermove', move); document.addEventListener('pointerup', up);
     e.preventDefault();
+  };
+  bar.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;                // the ✕ still closes
+    const r = box.getBoundingClientRect();
+    track(e, (dx, dy) => { box.style.left = r.left + dx + 'px'; box.style.top = r.top + dy + 'px'; }, inside);
   });
-  resetApprovalPos = () => { ox = oy = 0; box.style.transform = ''; };
+  bar.addEventListener('dblclick', e => { if (!e.target.closest('button')) { normal(); centre(); } });
+  box.querySelectorAll('.ap-grip').forEach(g => g.addEventListener('pointerdown', e => {
+    const d = g.dataset.g, r = box.getBoundingClientRect(), h = panes.map(p => p.offsetHeight), slack = body.scrollHeight - body.clientHeight;
+    panes.forEach(p => { p.style.width = ''; });           // the boxes are as wide as the window again
+    track(e, (dx, dy) => {
+      if (d.includes('e') || d.includes('w')) {
+        const w = Math.min(Math.max(r.width + (d.includes('e') ? dx : -dx), MIN_W), d.includes('e') ? vw() - Math.max(r.left, 0) - 4 : r.right - 4);
+        box.style.width = w + 'px';
+        if (d.includes('w')) box.style.left = r.right - w + 'px';
+      }
+      if (/[ns]/.test(d)) {
+        const H = Math.min(Math.max(r.height + (d.includes('s') ? dy : -dy), MIN_H), d.includes('s') ? vh() - Math.max(r.top, 0) - 4 : r.bottom - 4);
+        box.style.height = H + 'px';
+        if (d.includes('n')) box.style.top = r.bottom - H + 'px';
+        const more = H - r.height - Math.max(0, slack), all = h[0] + h[1];      // both boxes share the new room
+        panes.forEach((p, i) => { p.style.height = Math.max(70, h[i] + more * h[i] / all) + 'px'; });
+      }
+    }, () => { inside(); keep(); });
+  }));
+  // A box pulled bigger by its own corner takes the window with it, up to the size of the screen.
+  panes.forEach(p => p.addEventListener('pointerdown', e => {
+    const q = p.getBoundingClientRect();
+    if (e.clientX < q.right - 20 || e.clientY < q.bottom - 20) return;          // only the corner
+    const w0 = p.offsetWidth, h0 = p.offsetHeight;
+    const up = () => {
+      document.removeEventListener('pointerup', up);
+      if (p.offsetWidth === w0 && p.offsetHeight === h0) return;
+      if (p.offsetWidth !== w0) {
+        box.style.width = Math.min(Math.max(p.offsetWidth + 36, MIN_W), vw() * 0.98) + 'px';
+        panes.forEach(x => { x.style.width = ''; });
+      }
+      box.style.height = '';                               // as high as its content
+      const r = box.getBoundingClientRect();
+      if (r.bottom > vh()) box.style.top = Math.max(0, vh() - r.height) + 'px';
+      if (r.right > vw()) box.style.left = Math.max(0, vw() - r.width) + 'px';
+      keep();
+    };
+    document.addEventListener('pointerup', up);
+  }));
+  resetApprovalPos = () => {
+    let k = null;
+    try { k = JSON.parse(localStorage.getItem('hitech.approvalSize') || 'null'); } catch (e) {}
+    if (k && k.w && Array.isArray(k.p)) {
+      box.style.width = Math.min(k.w, vw() * 0.98) + 'px'; box.style.height = '';
+      panes.forEach((p, i) => { p.style.width = ''; p.style.height = Math.max(70, k.p[i] || NORMAL[i]) + 'px'; });
+    } else normal();
+    centre();
+  };
 }
 
 function initApprovalModal() {

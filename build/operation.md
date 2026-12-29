@@ -366,6 +366,15 @@ In the AI chat (agent mode) ask e.g. *"Which nodes in my CML lab are stopped?"* 
 *"Run show ip route on cat8Kv71 in CML"*. Anything that changes the lab opens the approval
 window first, also delete and wipe. CML users, groups, permissions and licensing are never available to the agent.
 
+## Configure from AI Chat: NETCONF, RESTCONF or CLI (1.89.0)
+
+Say the way in your question; without it NETCONF is used. Every change waits for **Approve**, and only for devices with `read_only: false`.
+
+- *"Configure 172.16.254.71/24 on Gi6 of cat8Kv71 using netmiko"* → `propose_cli_config` (config lines over SSH)
+- *"... using restconf"* → `propose_restconf_patch` · *"... using netconf"* → `propose_edit_config`
+
+The change is in the running config only; add *"and save it"* for the startup config. The approval window can be resized at its edges.
+
 ## NetBox in AI Chat (source of truth, 1.88.0)
 
 NetBox says how the network **should** be, the device how it **is**. AI Chat (🤖 Agentic) reads both and lists the differences.

@@ -1,3 +1,15 @@
+## hitech_automation_ai.1.89.0 — 2026-12-30
+
+- **AI Chat configures by NETCONF, RESTCONF or CLI (Netmiko).** Say which one you want: "configure ... using netmiko". New tool
+  `propose_cli_config`: the window shows the lines and what they change in the running config, and nothing is sent before Approve. After it
+  the AI reports what really changed on the device. A line that the device refuses stops the rest. `reload`, `erase`, `write erase` and
+  other commands that are not configuration are refused; passwords and keys of the running config are hidden.
+- **Approval window: resize it** at every edge and corner; both boxes follow, and each box has its own corner. The size is remembered.
+  Double-click on the yellow header brings the normal size back.
+- **The diff shows only the real change**, for NETCONF (merge, remove, replace) and for a RESTCONF PATCH or POST. Before, the payload was
+  compared with the whole config, so everything else looked as if it would be removed.
+- An address or mask that cannot be used (such as /0) is asked for, not replaced by another one.
+
 ## hitech_automation_ai.1.88.2 — 2026-12-30
 
 - **NetBox token by itself**, as for APIC and CML: an Environment with `netbox`, `username` and `password` gets its API token made by

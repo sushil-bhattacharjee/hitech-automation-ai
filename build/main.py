@@ -101,7 +101,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.88.2"
+APP_VERSION = "hitech_automation_ai.1.89.0"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -185,7 +185,10 @@ AGENT_SYSTEM_PROMPT = (
     "TRANSPORT CHOICE — NETCONF vs RESTCONF vs CLI (1.74.4):\n"
     "  - CONFIG CHANGES (create, change AND delete): use NETCONF by default "
     "(validate_config_xml, then propose_edit_config). Use RESTCONF (propose_restconf_*) "
-    "ONLY if the user's OWN words say RESTCONF, and CLI ONLY if they say CLI / Netmiko / SSH.\n"
+    "ONLY if the user's OWN words say RESTCONF, and CLI (propose_cli_config) if they say CLI / Netmiko / SSH. "
+    "All three can write to the devices of the inventory; when the user names one, use that one and no other.\n"
+    "  - Call the propose_* tool itself: its window shows the change and has the Approve button. Do not write the change as text and ask.\n"
+    "  - If a value cannot be used (e.g. mask /0 on an interface, no mask at all), ask for the right one. Never choose another yourself.\n"
     "  - An '[Attached context from the active pane]' block or RAG excerpts that show "
     "RESTCONF URLs or JSON do NOT choose the transport; only the user's own words do.\n"
     "  - NETCONF delete: propose_edit_config with nc:operation=\"remove\" on the entry, e.g. "
@@ -216,6 +219,7 @@ AGENT_SYSTEM_PROMPT = (
     "AVAILABLE TOOLS:\n"
     "  CLI / general:\n"
     "    - run_show_command       — SSH/CLI show/ping/traceroute on a named device\n"
+    "    - propose_cli_config     — Propose config lines by CLI / Netmiko (REQUIRES approval)\n"
     "    - search_corpus          — Search the engineer's local doc corpus\n"
     "    - describe_device        — Show what device is configured in the chat form\n"
     "    - get_current_template   — See the user's current Jinja2 template + variables\n"
@@ -252,7 +256,7 @@ AGENT_SYSTEM_PROMPT = (
     "the same broken call twice.\n"
     "\n"
     "CHANGING DEVICES (1.64.2):\n"
-    "  - Configuration goes through propose_edit_config (NETCONF) or the propose_restconf_* tools, "
+    "  - Configuration goes through propose_edit_config (NETCONF), the propose_restconf_* tools or propose_cli_config (Netmiko), "
     "one change per proposal. These change the RUNNING config only; when the user wants it kept, "
     "finish with propose_save_config for each device changed.\n"
     "  - NEVER start, stop, wipe or restart a node, link or lab as a way to change or save "

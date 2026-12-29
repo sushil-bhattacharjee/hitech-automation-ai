@@ -397,6 +397,17 @@ async def execute_tool(call: ToolCall, ctx: DeviceContext) -> tuple[str, bool]:
             return f"[Tool execution failed: {type(e).__name__}: {e}]", True
         return result, result.startswith("[error]")
 
+    # 1.89.0: configuration by CLI (Netmiko); only a proposal, sent after Approve
+    from .cli_tools import CLI_HANDLERS
+    if call.name in CLI_HANDLERS:
+        import json
+        try:
+            result = await CLI_HANDLERS[call.name](call.arguments or {})
+        except Exception as e:
+            log.exception("CLI tool %s failed", call.name)
+            return f"[Tool execution failed: {type(e).__name__}: {e}]", True
+        return json.dumps(result), bool(result.get("_error"))
+
     if call.name in NETCONF_HANDLERS:
         try:
             result = await NETCONF_HANDLERS[call.name](call.arguments or {})
@@ -436,7 +447,7 @@ async def execute_tool(call: ToolCall, ctx: DeviceContext) -> tuple[str, bool]:
     handler = _HANDLERS.get(call.name)
     if not handler:
         # v1.6.0 (item 5): suggest closest-match tool name
-        all_tools = list(_HANDLERS) + list(NETCONF_HANDLERS) + list(RESTCONF_HANDLERS) + list(APIC_HANDLERS)
+        all_tools = list(_HANDLERS) + list(NETCONF_HANDLERS) + list(RESTCONF_HANDLERS) + list(CLI_HANDLERS) + list(APIC_HANDLERS)
         suggestion = _closest_tool_name(call.name, all_tools)
         hint = f" Did you mean {suggestion!r}?" if suggestion else ""
         return (
