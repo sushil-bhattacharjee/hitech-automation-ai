@@ -1,3 +1,19 @@
+## hitech_automation_ai.1.91.2 — 2026-12-30
+
+- **NETCONF page: a whole `<rpc>` message works**, for example one from the YANG page. The app takes the `<filter>` or `<config>` out of it.
+  Before: `XMLError: Element [...rpc] does not meet requirement`. If the message and the Operation box differ, the page says so and sends nothing.
+
+## hitech_automation_ai.1.91.1 — 2026-12-30
+
+- **Device lists follow the inventory**: a device that you add, change or delete is at once in every "select device" list (NETCONF, RESTCONF,
+  CLI, XPath, YANG). Before, the page had to be refreshed. An APIC is not in these lists: it has no NETCONF, RESTCONF or IOS CLI.
+
+## hitech_automation_ai.1.91.0 — 2026-12-30
+
+- **The price in AI Chat, before and after.** Under the model: the approximate price of one question (also in the model list), your credit,
+  and what this chat has cost so far. Under each answer: the final price of the question; while a change waits for Approve, the price so far.
+- The website shows A$ as it is charged. On your own machine: US$, paid from your own Google or Anthropic account; Ollama models are free.
+
 ## hitech_automation_ai.1.90.2 — 2026-12-30
 
 - **gpt-oss-120b with your own Google account**: step by step in `gpt-oss-120b.md`, for systemd and for Docker (new `docker/google-ai.yml`).

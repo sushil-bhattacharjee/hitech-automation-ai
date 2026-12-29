@@ -105,7 +105,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.90.2"
+APP_VERSION = "hitech_automation_ai.1.91.2"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -731,6 +731,39 @@ class CliSendThin(BaseModel):
     save_config: bool = False
 
 
+def _open_rpc(payload: str, operation: str) -> tuple[str, dict]:
+    """1.91.2: take the <filter> or <config> out of a whole <rpc> message (the YANG page writes those), because
+    ncclient adds the <rpc> and the operation itself. Any other payload comes back as it is.
+    Returns (payload, settings written in the message: target, source, default_operation ...)."""
+    from lxml import etree
+    try:
+        root = etree.fromstring(payload.strip().encode())
+    except etree.XMLSyntaxError:
+        return payload, {}                               # the usual error message says what is wrong
+    name = lambda el: etree.QName(el).localname
+    kids = lambda el: [c for c in el if isinstance(c.tag, str)]
+    op = root
+    if name(root) == "rpc":
+        if not kids(root):
+            raise ValueError("The <rpc> is empty.")
+        op = kids(root)[0]
+    if name(op) not in ("get", "get-config", "edit-config"):
+        if op is root:
+            return payload, {}
+        raise ValueError(f"<{name(op)}> cannot be sent from this page. Use YANG, then Run RPC.")
+    if name(op) != operation:                            # never write when the page says read
+        raise ValueError(f"The payload is a <{name(op)}>, but Operation is '{operation}'. Choose {name(op)} in Operation.")
+    found = {name(c): c for c in kids(op)}
+    want = "config" if operation == "edit-config" else "filter"
+    if want not in found:
+        raise ValueError(f"The <{operation}> has no <{want}>.")
+    more = {k: name(kids(found[k])[0]) for k in ("target", "source") if k in found and kids(found[k])}
+    for tag in ("default-operation", "test-option", "error-option"):
+        if tag in found and found[tag].text:
+            more[tag.replace("-", "_")] = found[tag].text.strip()
+    return etree.tostring(found[want], encoding="unicode", with_tail=False), more
+
+
 @app.post("/api/netconf-send")
 def api_netconf_send(req: NetconfSendThin):
     """Resolve device from inventory, then run the NETCONF op. Returns {ok, response}."""
@@ -739,6 +772,10 @@ def api_netconf_send(req: NetconfSendThin):
         raise HTTPException(400, f"unknown device {req.device_name!r}")
     if _inventory.wrong_kind(d):
         raise HTTPException(400, _inventory.wrong_kind(d))
+    try:
+        req.payload, more = _open_rpc(req.payload, req.operation)
+    except ValueError as e:
+        return JSONResponse({"ok": False, "error": str(e), "log": []}, status_code=200)
     if req.operation != "edit-config":       # 1.87.0: <filter> typed without its namespace: the device refuses it
         req.payload = re.sub(r'^(\s*<filter\b)(?![^>]*\sxmlns=)', r'\1 xmlns="urn:ietf:params:xml:ns:netconf:base:1.0"', req.payload)
     from tools import netconf_tools as _nctools
@@ -749,21 +786,18 @@ def api_netconf_send(req: NetconfSendThin):
         password=d.password,
         device_params=_nctools._ncclient_device_name(d.device_type),
     )
-    sr = SendRequest(
-        device=device,
-        operation=req.operation,
-        mode="single",
-        target=req.target,
-        source=req.source,
-        config_xml=req.payload,
-    )
+    try:
+        sr = SendRequest(**{**dict(device=device, operation=req.operation, mode="single", target=req.target,
+                                   source=req.source, config_xml=req.payload), **more})
+    except ValueError as e:                  # a datastore or option in the <rpc> that does not exist
+        return JSONResponse({"ok": False, "error": str(e), "log": []}, status_code=200)
     res = api_send(sr)
     if isinstance(res, dict) and res.get("ok"):
         reply = "\n\n".join(s.get("reply_xml", "") for s in res.get("steps", []) if s.get("reply_xml"))
         from tools.ui_results import set_last_result
         set_last_result("netconf", reply or "", device=req.device_name,
                         query=req.operation, kind="xml")
-        return {"ok": True, "response": reply or "(empty reply)", "log": res.get("log", [])}
+        return {"ok": True, "response": reply or "(empty reply)", "log": res.get("log", []), "sent": req.payload}
     err = res.get("error") if isinstance(res, dict) else "send failed"
     log_lines = res.get("log", []) if isinstance(res, dict) else []
     return JSONResponse({"ok": False, "error": err, "log": log_lines}, status_code=200)
@@ -789,6 +823,14 @@ def api_netconf_validate(req: NetconfValidateThin):
         raise HTTPException(400, _inventory.wrong_kind(d))
     if not (req.payload or "").strip():
         raise HTTPException(400, "payload is empty")
+    if re.match(r"\s*(<\?xml[^>]*>\s*)?<(\w+:)?(rpc|get|get-config|edit-config|filter)\b", req.payload):
+        if re.search(r"<(\w+:)?(filter|get|get-config)\b", req.payload) and "edit-config" not in req.payload:
+            return {"ok": False, "supported": True, "log": [],
+                    "error": "Validate checks a configuration (<config>). This payload only reads: use Send via NETCONF."}
+        try:
+            req.payload, _ = _open_rpc(req.payload, "edit-config")
+        except ValueError as e:
+            return {"ok": False, "supported": True, "log": [], "error": str(e)}
     from tools import netconf_tools as _nctools
     device = DeviceInfo(
         host=d.host,
@@ -1118,6 +1160,22 @@ def chat_config():
         "aud_per_usd": json.loads(os.environ.get("AI_CHARGE", "") or "{}").get("aud_per_usd", 0),
         "anthropic_available": _anthropic.is_available(),
     }
+
+
+@app.get("/api/ai-cost")
+def ai_cost():
+    """1.91.0: what the page needs to show a price before a question: USD per million tokens (in, out) of each paid
+    model (public site: what the site charges, in whole cents) and the size of what the agent sends every time."""
+    from llm_providers.anthropic_provider import PRICING as claude_prices
+    from llm_providers.google_provider import PRICING as google_prices
+    from tools import get_tool_definitions
+    charge = json.loads(os.environ.get("AI_CHARGE", "") or "{}")
+    aud = charge.pop("aud_per_usd", 0)
+    prices = charge or {m: [p["input"], p["output"]] for m, p in {**claude_prices, **google_prices}.items()}
+    tools = sum(len(json.dumps({"name": t.name, "description": t.description, "parameters": t.parameters}))
+                for t in get_tool_definitions())
+    return {"public": bool(charge), "aud_per_usd": aud, "prices": prices,
+            "agent_chars": tools + len(AGENT_SYSTEM_PROMPT)}
 
 
 def _resolve_provider(model: str):

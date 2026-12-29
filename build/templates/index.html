@@ -387,6 +387,13 @@
     cursor: pointer;
     user-select: none;
   }
+  /* 1.91.0: the price of a question: before (bar under the model) and after (line under the answer) */
+  #chat-cost-bar { display:none; padding:7px 12px; background:#ecfdf5; border-bottom:1px solid #a7f3d0; color:#065f46;
+                   font-size:12.5px; gap:4px 16px; align-items:center; flex-wrap:wrap; }
+  #chat-cost-bar.low { background:#fef2f2; border-color:#fecaca; color:#991b1b; }
+  #chat-cost-bar b { font-size:13.5px; }
+  .ai-final-cost { margin-top:10px; padding:6px 11px; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:7px;
+                   color:#065f46; font-size:13px; display:block; width:fit-content; }
   .agent-meta {
     font-size: 11px;
     color: var(--muted);
@@ -2836,6 +2843,8 @@ out-octets = state/counters/out-octets</textarea>
     ☁️ <strong id="chat-cloud-name">Using cloud Claude API</strong> — data leaves your network. Use only with non-customer / personal projects.
   </div>
 
+  <div id="chat-cost-bar" aria-live="polite"></div>
+
   <!-- v1.3.3: Collapsible system status bar -->
   <div id="chat-sysbar" style="padding: 6px 10px; background:#f8fafc; border-bottom:1px solid var(--border); font-size:12px; color:var(--muted);">
     <div id="chat-sysbar-summary" style="display:flex; gap:14px; align-items:center; cursor:pointer; user-select:none;">
@@ -3354,6 +3363,7 @@ async function initChatConfig() {
         }
       }
       dl.innerHTML = opts.join('');
+      for (const o of dl.options) o.dataset.base = o.textContent;
       // If Anthropic is unavailable, log the reason for the user (no UI noise)
       if (anthropic && !anthropic.available && anthropic.unavailable_reason) {
         console.info('Claude provider unavailable:', anthropic.unavailable_reason);
@@ -3362,6 +3372,8 @@ async function initChatConfig() {
   } catch { /* non-fatal */ }
 
   updateModelBadgeAndBanner();
+  loadAiCost();
+  loadCredit();
 }
 
 function renderMarkdownToHTML(text) {
@@ -3558,6 +3570,7 @@ function updateTokenCounter() {
   const used  = estimateTotalInputTokens();
   const pct   = (used / limit) * 100;
 
+  renderCostBar();       // 1.91.0
   counter.textContent = used.toLocaleString();
   limitEl.textContent = limit.toLocaleString();
 
@@ -3591,6 +3604,105 @@ function formatCost(usd) {
   if (usd < 0.001) return `<$0.001`;
   if (usd < 0.01)  return `$${usd.toFixed(4)}`;
   return `$${usd.toFixed(3)}`;
+}
+
+/* ---------- 1.91.0: the price of a question, before and after ---------- */
+let AI_COST = null;            // GET /api/ai-cost
+let AI_CREDIT = null;          // cents left (public site, signed in); 'signin' = not signed in
+let CHAT_SPENT = 0;            // USD, all questions since the page opened or Clear
+const RUN_SPENT = {};          // run_id -> USD already counted (a run goes on after Approve / Reject)
+
+async function loadAiCost() {
+  try { AI_COST = await (await fetch('/api/ai-cost')).json(); } catch { return; }
+  renderCostBar();
+}
+async function loadCredit() {
+  if (!AUD_PER_USD) return;                                  // your own machine: no credit
+  try {
+    const r = await fetch('/_gw/credit', { cache: 'no-store' });
+    AI_CREDIT = r.status === 401 ? 'signin' : r.ok ? (await r.json()).balanceCents : AI_CREDIT;
+  } catch { /* keep the last number */ }
+  renderCostBar();
+}
+
+// One call to the model, in USD, as it is charged (public site: whole cents, at least 1)
+function callCost(model, tokensIn, tokensOut) {
+  const [pin, pout] = AI_COST.prices[model];
+  const usd = (tokensIn * pin + tokensOut * pout) / 1e6;
+  return AUD_PER_USD ? Math.max(1, Math.ceil(usd * AUD_PER_USD * 100)) / 100 / AUD_PER_USD : usd;
+}
+
+// [low, high] in USD for the next question; null = no price (a local model is free)
+function estimateQuestion(model) {
+  if (!AI_COST || !AI_COST.prices[model]) return null;
+  const typed = estimateTotalInputTokens();
+  if (!document.getElementById('chat-use-agent').checked) {
+    return [callCost(model, typed, 300), callCost(model, typed, 1500)];
+  }
+  // With tools the model is called 2 to 5 times, and each time it gets the tool list and all answers so far.
+  // Claude counts about 1 token for 3 characters of the tool list, gpt-oss about 1 for 7 (measured).
+  const start = typed + AI_COST.agent_chars / (model.startsWith('claude-') ? 3 : 7);
+  let low = 0, high = 0;
+  for (let i = 0; i < 2; i++) low += callCost(model, start + i * 800, 200);
+  for (let i = 0; i < 5; i++) high += callCost(model, start + i * 4000, 500);
+  return [low, high];
+}
+function rangeText([low, high]) {
+  const a = formatCost(low), b = formatCost(high);
+  return a === b ? a : `${a} to ${b}`;
+}
+
+function renderCostBar() {
+  const bar = document.getElementById('chat-cost-bar');
+  if (!bar || !AI_COST) return;
+  const model = document.getElementById('chat-model').value.trim();
+  const agent = document.getElementById('chat-use-agent').checked;
+  const dl = document.getElementById('chat-model-options');
+  for (const o of (dl ? dl.options : [])) {                  // the price is in the model list too
+    const e = estimateQuestion(o.value);
+    o.textContent = (o.dataset.base || o.value) + (e ? ` · about ${rangeText(e)} a question` : ' · free');
+  }
+  let est = estimateQuestion(model);
+  if (!est) {                                                // a model on your own computer
+    bar.className = '';
+    bar.innerHTML = '<span>💰 Free: this model runs on your own computer</span>';
+    bar.style.display = AUD_PER_USD || !classifyModel(model) ? 'none' : 'flex';
+    return;
+  }
+  let what = agent ? 'with tools' : 'without tools';
+  if (document.getElementById('chat-compare-mode').checked) {
+    const b = estimateQuestion(document.getElementById('chat-model-b').value.trim() || 'claude-sonnet-4-6');
+    if (b) est = [est[0] + b[0], est[1] + b[1]];
+    what = 'both models';
+  }
+  const parts = [`<span>💰 Approximate price of one question (${what}): <b>${rangeText(est)}</b></span>`];
+  let low = false;
+  if (AI_CREDIT === 'signin') parts.push('<span>Sign in to use this model</span>');
+  else if (AI_CREDIT !== null) {
+    low = AI_CREDIT < est[1] * AUD_PER_USD * 100;
+    parts.push(`<span>Your credit: <b>A$${(AI_CREDIT / 100).toFixed(2)}</b>${low ? ' ⚠️ may not be enough' : ''}</span>`);
+  } else if (!AUD_PER_USD) parts.push(`<span>paid from your own ${model.startsWith('claude-') ? 'Anthropic' : 'Google'} account</span>`);
+  if (CHAT_SPENT) parts.push(`<span>This chat so far: <b>${formatCost(CHAT_SPENT)}</b></span>`);
+  bar.className = low ? 'low' : '';
+  bar.innerHTML = parts.join('');
+  bar.style.display = 'flex';
+}
+
+// The final price, under the answer that was just added. runId: an agent run whose total grows after Approve.
+function showFinalCost(usd, { runId = null, waiting = false } = {}) {
+  if (usd === null || usd === undefined || !(usd > 0)) return;
+  CHAT_SPENT += usd - (runId ? (RUN_SPENT[runId] || 0) : 0);
+  if (runId) RUN_SPENT[runId] = usd;
+  const bubbles = document.querySelectorAll('#chat-history .msg.assistant .bubble');
+  const div = document.createElement('div');
+  div.className = 'ai-final-cost';
+  div.innerHTML = waiting ? `💰 Price so far: <b>${formatCost(usd)}</b> (waiting for your approval)`
+                          : `💰 Final price of this question: <b>${formatCost(usd)}</b>`;
+  if (bubbles.length) bubbles[bubbles.length - 1].appendChild(div);
+  const hist = document.getElementById('chat-history');
+  hist.scrollTop = hist.scrollHeight;
+  renderCostBar();
+  setTimeout(loadCredit, 1500);
 }
 
 // 1.76.0: read /api/chat-stream (NDJSON) into a new AI bubble: the text as it comes, with a live
@@ -3652,6 +3764,7 @@ async function chatReadStream(r, thinking) {
     text = (text ? text + '\n\n' : '') + '⚠️ The answer stopped before the end.';
   }
   paint(true);
+  if (final) showFinalCost(final.cost_usd);
 }
 
 function buildResponseFooter(data) {
@@ -3742,7 +3855,6 @@ function renderAgentTrace(result, skip = 0) {
   let footer = '';
   if (meta.length) {
     footer = `🔢 total tokens: ${meta.join(' / ')}`;
-    if (result.total_cost_usd) footer += ` · 💰 ${formatCost(result.total_cost_usd)}`;
   }
   // v1.6.0: add total wall-clock to the footer
   const totalSec = Object.values(iterTotalSec).reduce((a,b) => a+b, 0);
@@ -3899,6 +4011,7 @@ async function submitApprovalDecision(approved) {
       if (data.run_id && data.trace) TRACE_SHOWN[data.run_id] = data.trace.length;  // in case it pauses again
       const finalText = data.final_answer || (approved ? '(committed)' : '(rejected)');
       appendMessageHtml('assistant', traceHtml + renderMarkdownToHTML(finalText));
+      showFinalCost(data.total_cost_usd, { runId, waiting: data.stopped_reason === 'awaiting_approval' });
       CHAT_HISTORY.push({ role: 'assistant', content: finalText });
 
       // Agent may pause again on another proposal in the same chain
@@ -4144,6 +4257,7 @@ async function sendChat() {
         if (data.run_id && data.trace) TRACE_SHOWN[data.run_id] = data.trace.length;   // 1.74.2
         const finalText = data.final_answer || '(no final answer)';
         appendMessageHtml('assistant', traceHtml + renderMarkdownToHTML(finalText));
+        showFinalCost(data.total_cost_usd, { runId: data.run_id, waiting: data.stopped_reason === 'awaiting_approval' });
         // Push only the final answer to history (the trace would confuse follow-ups)
         CHAT_HISTORY.push({ role: 'assistant', content: finalText });
         // v1.4.0: if the agent paused for human approval, open the modal
@@ -4181,6 +4295,7 @@ async function sendChat() {
         };
         const combined = renderSide('🅰️ Model A', data.a) + '\n\n---\n\n' + renderSide('🅱️ Model B', data.b);
         appendMessage('assistant', combined);
+        showFinalCost((data.a.cost_usd || 0) + (data.b.cost_usd || 0));
       }
     } else {
       // ----- Normal single-model mode -----
@@ -4212,6 +4327,7 @@ async function sendChat() {
           const data = await r.json();
           CHAT_HISTORY.push({ role: 'assistant', content: data.content || '' });
           appendMessage('assistant', (data.content || '(empty response)') + buildResponseFooter(data));
+          showFinalCost(data.cost_usd);
         }
       } else if (!r.ok || !r.body) {
         thinking.remove();
@@ -4238,6 +4354,7 @@ async function sendChat() {
     document.getElementById('chat-send-btn').disabled = false;
     input.focus();
     updateTokenCounter();   // v1.3.1: refresh after history grew
+    setTimeout(loadCredit, 2500);   // 1.91.0: also after a cancelled question
     // v1.3.3: refresh sysbar since a new model may have just been loaded
     setTimeout(sysbarRefresh, 500);
   }
@@ -4251,6 +4368,7 @@ function clearChat() {
       <div class="who">AI</div>
       <div class="bubble">Chat cleared. Ask away.</div>
     </div>`;
+  CHAT_SPENT = 0;
   updateTokenCounter();
 }
 
@@ -4269,7 +4387,7 @@ async function sysbarRefresh() {
       fetch('/api/ollama-loaded').then(r => r.json()).catch(() => ({ models: [], available: false })),
       fetch('/api/chat-config').then(r => r.json()).catch(() => ({})),
       fetch('/api/process-memory').then(r => r.json()).catch(() => ({ memory: {}, processes: [] })),
-      fetch('/api/devices').then(r => r.json()).catch(() => ({ devices: [], inventory_path: '?', count: 0 })),
+      fetch('/api/devices').then(r => r.json()).catch(() => ({ devices: [], inventory_path: '?', count: 0, failed: true })),
     ]);
 
     // Update RAM summary
@@ -4369,6 +4487,7 @@ async function sysbarRefresh() {
     // v1.5.0: Devices panel + picker dropdown
     renderDevicesSysbar(devicesR);
     populateDevicePicker(netDevices(devicesR.devices));
+    if (!devicesR.failed && Array.isArray(devicesR.devices)) fillDevicePickers(devicesR.devices);   // 1.91.1
   } catch (e) {
     console.error('sysbarRefresh failed', e);
   }
@@ -5296,15 +5415,21 @@ async function initV18DevicePickers() {
   try {
     const r = await fetch('/api/devices');
     if (!r.ok) return;
-    const data = await r.json();
-    const devs = netDevices(data.devices);
-    document.querySelectorAll('.device-picker').forEach(sel => {
-      // Skip already-populated ones to avoid double-fill
-      if (sel.options.length > 1) return;
-      sel.innerHTML = '<option value="">-- select device --</option>' +
-        devs.map(d => `<option value="${d.name}">${d.name} (${d.host})</option>`).join('');
-    });
+    fillDevicePickers((await r.json()).devices);
   } catch (e) { console.warn('device picker fill failed:', e); }
+}
+// 1.91.1: every "select device" list follows the inventory (add, edit, delete, reload, a lab that starts).
+// The choice stays; a list that has not changed is left alone, so an open list does not close.
+function fillDevicePickers(devices) {
+  const html = '<option value="">-- select device --</option>' + netDevices(devices).map(d =>
+    `<option value="${escapeHtml(d.name)}">${escapeHtml(d.name)} (${escapeHtml(d.host || '?')})</option>`).join('');
+  document.querySelectorAll('.device-picker').forEach(sel => {
+    if (sel.dataset.filled === html) return;
+    const keep = sel.value;
+    sel.innerHTML = html;
+    sel.dataset.filled = html;
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  });
 }
 
 // Params / Headers key-value rows for the RESTCONF request builder
@@ -5794,7 +5919,7 @@ async function sendNetconfPayload(deviceName, xmlPayload, respElId, operation) {
     const data = await r.json().catch(() => ({}));
     if (r.ok && data.ok !== false) {
       setResult(out, data.response || JSON.stringify(data, null, 2), true);
-      ncSteps.push({ dev: deviceName, op: operation || 'get', payload: xmlPayload });   // 1.71.0: for the Python export
+      ncSteps.push({ dev: deviceName, op: operation || 'get', payload: data.sent || xmlPayload });   // 1.71.0: for the Python export
     } else {
       out.textContent = '[error] ' + (data.error || data.detail || ('HTTP ' + r.status));
     }
@@ -9817,15 +9942,14 @@ function initV18Yang() {
   });
 
   // ---- NETCONF tab ----
-  let ncDevicesLoaded = false;
   let ncSchemas = [];  // [{identifier, version}]
   async function loadNcDevices() {
-    if (ncDevicesLoaded) return;
     try {
       const r = await fetch('/api/devices'); const d = await r.json();
       const sel = document.getElementById('yang-nc-dev');
+      const keep = sel.value;
       sel.innerHTML = netDevices(d.devices).map(x => `<option value="${escapeHtml(x.name)}">${escapeHtml(x.name)}</option>`).join('') || '<option value="">(no devices)</option>';
-      ncDevicesLoaded = true;
+      if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
     } catch (e) { setStatus('device list: ' + e.message, true); }
   }
   function renderNcSchemas() {
@@ -12274,6 +12398,7 @@ function initV18All() {
   initV18ChatPatch();
   initV18CfgMgmtTabs();
   initV18DevicePickers();
+  window.addEventListener('focus', initV18DevicePickers);      // changed in another tab, or the lab has started
   initV18NetconfJinjaPane();
   initV18NetconfXmlPane();
   initV18RestconfHttpsPane();
@@ -12408,7 +12533,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // v1.3.1: Token counter updates as you type/toggle
   document.getElementById('chat-input').addEventListener('input', updateTokenCounter);
   document.getElementById('chat-use-rag').addEventListener('change', updateTokenCounter);
-  document.getElementById('chat-use-agent').addEventListener('change', updateTokenCounter);
+  document.getElementById('chat-use-agent').addEventListener('change', () => { updateTokenCounter(); loadAiCost(); });
+  document.getElementById('chat-model-b').addEventListener('change', renderCostBar);
   // Initial render
   setTimeout(updateTokenCounter, 200);
 
@@ -12432,6 +12558,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.target.checked) {
       document.getElementById('chat-use-agent').checked = false;
     }
+    renderCostBar();
   });
   // Agent-mode toggle — mutually exclusive with compare mode
   document.getElementById('chat-use-agent').addEventListener('change', (e) => {

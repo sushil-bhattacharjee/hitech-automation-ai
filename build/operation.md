@@ -366,6 +366,13 @@ In the AI chat (agent mode) ask e.g. *"Which nodes in my CML lab are stopped?"* 
 *"Run show ip route on cat8Kv71 in CML"*. Anything that changes the lab opens the approval
 window first, also delete and wipe. CML users, groups, permissions and licensing are never available to the agent.
 
+## What a question costs (1.91.0)
+
+Choose a model: the green line under it shows the **approximate price** of one question, for example `A$0.02 to A$0.05`. The same
+is in the model list, so you can compare. With **Agentic** on, the price is higher, because the AI is called several times and reads
+the device answers. When the answer is there, the line under it shows the **final price**. If the AI waits for your approval, you see the
+price so far; the final price comes after Approve or Reject. A long chat costs more per question: click **Clear** for a new topic.
+
 ## gpt-oss-120b in AI Chat (1.90.0)
 
 Pick **gpt-oss-120b** in the model box. It is an open model that Google runs, the lowest price in the list,
