@@ -427,7 +427,7 @@ def restconf(name, host, method, url, headers=None, body=None, verify=False, dev
 
 
 def netconf(name, host, port, device_type, steps, xpath_ns=None, suffix="netconf"):
-    """steps: {op: get | get-config | edit-config, payload: XML} or {op, xpath}"""
+    """steps: {op: get | get-config | edit-config, payload: XML, target / source: datastore} or {op, xpath}"""
     con = [("ansible_connection", "netconf"), ("ansible_network_os", OS.get(device_type, OS["cisco-iosxe"])[0]),
            ("ansible_host_key_checking", False)]
     if int(port or 830) != 830:
@@ -452,8 +452,8 @@ def netconf(name, host, port, device_type, steps, xpath_ns=None, suffix="netconf
                 msg: "{{ (result.output | default(result.msg)).splitlines() }}"
             """)
 
-    def rd(op, filt=None, xvar=None):
-        src = "\n    source: running" if op == "get-config" else ""
+    def rd(op, filt=None, xvar=None, store="running"):
+        src = f"\n    source: {store}" if op == "get-config" else ""
         head = f"- name: {yq(label('Read the data')) if total == 1 else json.dumps(label('Read the data'))}\n  ansible.netcommon.netconf_get:{src}\n    display: pretty"
         if xvar:
             head += f'\n    filter: "{{{{ {xvar} }}}}"'
@@ -476,7 +476,8 @@ def netconf(name, host, port, device_type, steps, xpath_ns=None, suffix="netconf
             gf = _get_filter(xml) if device_type == "cisco-nxos" else None
             gf = "\n    # A Nexus needs a filter here: the module reads the config before and after\n    get_filter: |\n" + textwrap.indent(gf, "      ") if gf else ""
             _task(b, f"- name: {json.dumps(label('Send the configuration')) if total > 1 else 'Send the configuration'}\n"
-                     "  ansible.netcommon.netconf_config:\n    target: running" + gf, "content", xml_body(xml, b.used), "register: result\nignore_errors: true")
+                     f"  ansible.netcommon.netconf_config:\n    target: {st.get('target') or 'running'}"
+                     + (f"\n    default_operation: {st['default_operation']}" if st.get("default_operation") else "") + gf, "content", xml_body(xml, b.used), "register: result\nignore_errors: true")
             _task(b, f"- name: {json.dumps(label('Print the answer')) if total > 1 else 'Print the answer'}\n"
                      "  ansible.builtin.debug:\n    msg:\n      status: \"{{ 'refused' if result is failed else 'ok, the device accepted it' }}\"\n"
                      "      changed: \"{{ result.changed }}\"\n      message: \"{{ result.msg | default('') }}\"")
@@ -497,18 +498,18 @@ def netconf(name, host, port, device_type, steps, xpath_ns=None, suffix="netconf
                 ns = " ".join(f'xmlns:{p}="{u}"' for p, u in xpath_ns.items())
                 rpc = f'<filter {ns} type="xpath" select="{{{{ {v} | forceescape }}}}"/>'
                 if op == "get-config":
-                    rpc = "<source><running/></source>\n" + rpc
+                    rpc = f"<source><{st.get('source') or 'running'}/></source>\n" + rpc
                 _task(b, f"- name: {json.dumps(label('Read the data')) if total > 1 else 'Read the data'}\n"
                          f"  ansible.netcommon.netconf_rpc:\n    rpc: {op}\n    xmlns: urn:ietf:params:xml:ns:netconf:base:1.0\n    display: pretty", "content", rpc, "register: result\nignore_errors: true")
                 show()
             else:
-                rd(op, xvar=v)
+                rd(op, xvar=v, store=st.get("source") or "running")
             continue
         m = re.match(r"<(\w+:)?filter\b[^>]*>(.*)</(?:\w+:)?filter>\s*$", xml, re.S)
         inner = m[2] if m else xml
         roots = _roots(inner) or [None]
         for r in roots:
-            rd(op, filt=xml_body(r, b.used) if r else None)
+            rd(op, filt=xml_body(r, b.used) if r else None, store=st.get("source") or "running")
     return b.text(), fn
 
 

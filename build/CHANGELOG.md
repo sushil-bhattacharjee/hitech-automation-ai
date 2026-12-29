@@ -1,3 +1,18 @@
+## hitech_automation_ai.1.91.4 — 2026-12-30
+
+- **YANG: a module is parsed once.** The finished tree is saved, so it opens in a second or two, also after a restart of the app. It is parsed
+  again only when you change the repository or the set.
+- **YANG: a page refresh keeps your work**: the tab, the module with its tree, the search, the RPC controls and the RPC text.
+- NETCONF page: an XPath with `"` inside `select="..."` gets a clear message (use `'` inside).
+
+## hitech_automation_ai.1.91.3 — 2026-12-30
+
+- **NETCONF page: the payload is only a `<filter>` or a `<config>`**, the same as in ncclient and Ansible. With `<rpc>`, `<get>` or
+  `<edit-config>` around it the page says what to remove, and nothing is sent. **📄 Sample payload** puts an example for the chosen
+  Operation in the box (IOS XE or NX-OS). The full `<rpc>` message has its own place: YANG, NETCONF-YANG.
+- **Export: Python / Ansible never has `<rpc>` in the filter.** Ansible gave an empty answer with it, without any error.
+- **The export window is one box**: the code fills it, and you resize the window itself at its corner.
+
 ## hitech_automation_ai.1.91.2 — 2026-12-30
 
 - **NETCONF page: a whole `<rpc>` message works**, for example one from the YANG page. The app takes the `<filter>` or `<config>` out of it.

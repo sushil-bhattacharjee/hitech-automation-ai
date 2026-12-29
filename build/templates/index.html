@@ -704,6 +704,10 @@ body.yt-edit #yang-nc2-treehost .yt-val select.yt-op { display:inline-block; }  
 /* v1.43.0: every output/edit pane is resizable (drag the corner grabber) */
 .resizable { resize: both; overflow: auto; }
 .resizable-v { resize: vertical; overflow: auto; }
+/* 1.91.3: a window is ONE box: its content fills it, and only the window has a corner to drag */
+.one-box { position:absolute; box-sizing:border-box; border:1px solid #64748b; background:#0f172a; border-radius:10px; display:flex; flex-direction:column;
+           overflow:hidden; resize:both; min-width:320px; min-height:200px; max-width:100vw; max-height:100vh; }
+.one-box > div:first-child { background:#fff; }
 /* v1.32.0: Add modules to repository — tabs + forms */
 .yang-add-tab { font-size:13px; font-weight:600; color:#64748b; text-decoration:none; padding:4px 2px 6px; border-bottom:2px solid transparent; margin-bottom:-2px; }
 .yang-add-tab.active { color:#0e7c9e; border-bottom-color:#0e7c9e; }
@@ -1099,7 +1103,8 @@ pre.result-pane.pane-expanded { height: auto !important; }
           <h3 style="font-size:13px;">① Device</h3>
           <select id="nc-xml-device" class="device-picker"></select>
           <h3 style="font-size:13px; margin-top:10px;">② XML payload</h3>
-          <textarea id="nc-xml-payload" rows="14" style="width:100%; font-family:monospace; font-size:12px;" placeholder="Paste the NETCONF payload. For a read, paste a &lt;filter&gt;…&lt;/filter&gt; and pick get; for a write, paste the config and pick edit-config."></textarea>
+          <textarea id="nc-xml-payload" rows="14" style="width:100%; font-family:monospace; font-size:12px;" placeholder="Only &lt;filter&gt; (get, get-config) or &lt;config&gt; (edit-config). No &lt;rpc&gt;. Click Sample payload to see one."></textarea>
+          <div id="nc-xml-note" aria-live="polite" style="display:none; margin-top:6px; padding:7px 11px; border-radius:6px; font-size:13px; background:#fef2f2; border:1px solid #fecaca; color:#991b1b;"></div>
           <div style="margin-top:6px;">
             <label style="font-size:12px;">Operation:
               <select id="nc-xml-op" class="small" style="margin-left:4px;">
@@ -1108,6 +1113,7 @@ pre.result-pane.pane-expanded { height: auto !important; }
                 <option value="edit-config">edit-config</option>
               </select>
             </label>
+            <button id="nc-xml-sample" class="small" title="Put an example for the chosen Operation in the box: this is all you write, no &lt;rpc&gt;">📄 Sample payload</button>
             <button id="nc-xml-validate" class="small" title="Ask the DEVICE to validate this payload (NETCONF &lt;validate&gt;) — nothing is pushed">✔ Validate</button>
             <button id="nc-xml-send" class="small" style="background:#2563eb; color:white; border-color:#2563eb;">Send via NETCONF</button>
             <button id="nc-xml-export-py" class="small" title="Every request sent to this device that the device accepted, as an ncclient script (failed ones left out)" style="background:#3776ab; color:white; border-color:#3776ab;">🐍 Export: Python / 🅰 Ansible</button>
@@ -2747,8 +2753,8 @@ out-octets = state/counters/out-octets</textarea>
 <!-- Chat with AI drawer -->
 <!-- v1.48.0: generated Python script -->
 <div id="pyexp-modal" style="display:none; position:fixed; inset:0; z-index:1000; background:rgba(15,23,42,.55);">
-  <div style="position:absolute; inset:5% 8%; background:#fff; border-radius:10px; display:flex; flex-direction:column; overflow:hidden;">
-    <div style="display:flex; align-items:center; gap:10px; padding:10px 16px; border-bottom:1px solid #e2e8f0;">
+  <div class="one-box" style="left:8%; top:5%; width:84%; height:90%;">
+    <div style="display:flex; align-items:center; gap:10px; padding:10px 16px; border-bottom:1px solid #e2e8f0; flex:none;">
       <b id="pyexp-title" style="font-size:15px;">🐍 Generated Python</b>
       <span id="pyexp-tabs" style="display:none; gap:4px;">
         <button class="rc-export-tab small active" type="button" data-kind="py">🐍 Python</button>
@@ -2760,7 +2766,7 @@ out-octets = state/counters/out-octets</textarea>
       <button id="pyexp-dl" class="small">⬇ Download</button>
       <button id="pyexp-close" class="small" style="background:#dc2626; color:#fff; border-color:#dc2626;">Close</button>
     </div>
-    <pre id="pyexp-code" class="resizable" style="flex:1; margin:0; overflow:auto; background:#0f172a; color:#e2e8f0; font-size:12px; padding:14px; white-space:pre;"></pre>
+    <pre id="pyexp-code" style="flex:1; min-height:0; margin:0; border:0; border-radius:0; overflow:auto; background:#0f172a; color:#e2e8f0; font-size:12px; padding:14px; white-space:pre;"></pre>
   </div>
 </div>
 
@@ -5653,7 +5659,89 @@ function initV18NetconfJinjaPane() {
   });
 }
 
+// 1.91.3: the payload is only a <filter> or a <config>. What to remove or change, or '' when it is right.
+function ncPayloadProblem(xml, op) {
+  const t = String(xml || '').replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*<\?xml[^>]*>/, '').trim();
+  // select="...[starts-with(name, "0/0")]": the second " ends the attribute
+  if (/\sselect\s*=\s*"[^"]*[(=,\[]\s*"[^">]*"/.test(t)) {
+    return `The XPath has " inside " ". Use ' ' inside: select="...[starts-with(name, '0/0')]"`;
+  }
+  const m = t.match(/^<(?:[\w.-]+:)?(rpc|get-config|edit-config|get|filter|config)[\s>\/]/);
+  if (!m) return '';
+  if (!['filter', 'config'].includes(m[1])) {
+    const inner = m[1] === 'rpc' ? (t.match(/<(?:[\w.-]+:)?(get-config|edit-config|get)[\s>]/) || [])[1] : m[1];
+    const extra = [...new Set([m[1], inner].filter(Boolean))].map(x => `<${x}>`).join(' and ');
+    return `Remove ${extra}, the first and the last lines. Keep only ${inner === 'edit-config' ? '<config> ... </config>' : '<filter> ... </filter>'}. ` +
+           'The app sends <rpc> and the operation by itself, as ncclient and Ansible do. The full <rpc> message is for YANG, NETCONF-YANG.';
+  }
+  if (op === 'edit-config' && m[1] === 'filter') return 'edit-config needs a <config>. This is a <filter>: to read, choose get or get-config.';
+  if (op !== 'edit-config' && m[1] === 'config') return `${op} needs a <filter>. This is a <config>: to write it, choose edit-config.`;
+  return '';
+}
+const NC_SAMPLES = {
+  xe: {
+    read: `<filter type="subtree">
+  <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+    <interface>
+      <GigabitEthernet/>
+    </interface>
+  </native>
+</filter>`,
+    write: `<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+    <interface>
+      <Loopback>
+        <name>100</name>
+        <description>made with NETCONF</description>
+      </Loopback>
+    </interface>
+  </native>
+</config>` },
+  nx: {
+    read: `<filter type="subtree">
+  <System xmlns="http://cisco.com/ns/yang/cisco-nx-os-device">
+    <intf-items>
+      <lb-items/>
+    </intf-items>
+  </System>
+</filter>`,
+    write: `<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <System xmlns="http://cisco.com/ns/yang/cisco-nx-os-device">
+    <intf-items>
+      <lb-items>
+        <LbRtdIf-list>
+          <id>lo100</id>
+          <descr>made with NETCONF</descr>
+        </LbRtdIf-list>
+      </lb-items>
+    </intf-items>
+  </System>
+</config>` },
+};
+function ncPayloadNote() {
+  const note = document.getElementById('nc-xml-note');
+  const p = ncPayloadProblem(document.getElementById('nc-xml-payload').value, document.getElementById('nc-xml-op').value);
+  note.textContent = p ? '✋ ' + p : '';
+  note.style.display = p ? 'block' : 'none';
+  return p;
+}
+
 function initV18NetconfXmlPane() {
+  const box = document.getElementById('nc-xml-payload'), opSel = document.getElementById('nc-xml-op');
+  if (box && opSel) {
+    ['input', 'change'].forEach(e => box.addEventListener(e, ncPayloadNote));
+    opSel.addEventListener('change', ncPayloadNote);
+    document.getElementById('nc-xml-sample').addEventListener('click', async () => {
+      if (box.value.trim() && !confirm('Replace what is in the box with the sample?')) return;
+      let kind = '';
+      try {
+        const d = await (await fetch('/api/devices')).json();
+        kind = (d.devices.find(x => x.name === document.getElementById('nc-xml-device').value) || {}).device_type || '';
+      } catch (e) { /* the IOS XE sample */ }
+      box.value = NC_SAMPLES[kind === 'cisco-nxos' ? 'nx' : 'xe'][opSel.value === 'edit-config' ? 'write' : 'read'];
+      ncPayloadNote();
+    });
+  }
   ncWireExport('nc-xml-export-py', 'nc-xml-device');
   const btn = document.getElementById('nc-xml-send');
   if (!btn) return;
@@ -5663,6 +5751,7 @@ function initV18NetconfXmlPane() {
     const xml = document.getElementById('nc-xml-payload').value;
     if (!xml.trim()) { alert('payload is empty'); return; }
     const op = document.getElementById('nc-xml-op').value;
+    if (ncPayloadNote()) return;             // the note says what to change; nothing is sent
     await sendNetconfPayload(dev, xml, 'nc-xml-resp', op);
   });
   const vbtn = document.getElementById('nc-xml-validate');   // v1.17.0
@@ -5671,6 +5760,7 @@ function initV18NetconfXmlPane() {
     if (!dev) { alert('select a device'); return; }
     const xml = document.getElementById('nc-xml-payload').value;
     if (!xml.trim()) { alert('payload is empty'); return; }
+    if (ncPayloadNote()) return;
     await validateNetconfPayload(dev, xml, 'nc-xml-resp');
   });
 }
@@ -5759,13 +5849,14 @@ async function ncBuildPython(dev) {
     const n = i + 1;
     L.push('');
     if (st.op === 'edit-config') {
-      L.push('    # ' + n + '. edit-config (running)');
-      L.push('    reply = m.edit_config(target="running", config=CONFIG_' + n + ')');
+      L.push('    # ' + n + '. edit-config (' + (st.target || 'running') + ')');
+      L.push('    reply = m.edit_config(target="' + (st.target || 'running') + '", config=CONFIG_' + n +
+        (st.default_operation ? ', default_operation="' + st.default_operation + '"' : '') + ')');
       L.push('    print(pretty(reply.xml))');
     } else {
       const name = ncPyName(st.payload, used, st.op);
       L.push('    # ' + n + '. ' + st.op);
-      L.push('    reply = m.' + (st.op === 'get-config' ? 'get_config(source="running", filter=FILTER_' + n + ')' : 'get(filter=FILTER_' + n + ')'));
+      L.push('    reply = m.' + (st.op === 'get-config' ? 'get_config(source="' + (st.source || 'running') + '", filter=FILTER_' + n + ')' : 'get(filter=FILTER_' + n + ')'));
       L.push('    print(pretty(reply.xml))                  # as the device sent it');
       L.push('    ' + name + ' = to_data(reply)               # the same as Python data');
       L.push('    print(json.dumps(' + name + ', indent=2))');
@@ -5786,7 +5877,7 @@ function ncWireExport(btnId, devId) {
     if (!n) { alert('Send at least one request to ' + dev + ' first: the export holds every request the device accepted.'); return; }
     pyExportShow(await ncBuildPython(dev), dev.replace(/[^\w.-]+/g, '_') + '_netconf.py',
       dev + ' · ' + n + ' NETCONF request' + (n === 1 ? '' : 's') + ' · replies printed as XML and as Python data · password from $DEVICE_PASSWORD',
-      { device_name: dev, kind: 'netconf', steps: ncSteps.filter(s => s.dev === dev).map(s => ({ op: s.op, payload: s.payload })) });
+      { device_name: dev, kind: 'netconf', steps: ncSteps.filter(s => s.dev === dev).map(({ dev: _, ...step }) => step) });
   });
 }
 
@@ -5919,7 +6010,7 @@ async function sendNetconfPayload(deviceName, xmlPayload, respElId, operation) {
     const data = await r.json().catch(() => ({}));
     if (r.ok && data.ok !== false) {
       setResult(out, data.response || JSON.stringify(data, null, 2), true);
-      ncSteps.push({ dev: deviceName, op: operation || 'get', payload: data.sent || xmlPayload });   // 1.71.0: for the Python export
+      ncSteps.push({ dev: deviceName, op: operation || 'get', payload: xmlPayload, ...data.sent });   // 1.71.0: for the export (1.91.3: without <rpc>)
     } else {
       out.textContent = '[error] ' + (data.error || data.detail || ('HTTP ' + r.status));
     }
@@ -9718,6 +9809,7 @@ function initV18Yang() {
   document.querySelectorAll('.yang-main-tab[data-ytab]').forEach(tab => {
     tab.addEventListener('click', (e) => {
       e.preventDefault();
+      yangRemember({ tab: tab.dataset.ytab });
       document.querySelectorAll('.yang-main-tab[data-ytab]').forEach(t => t.classList.remove('active'));
       tab.classList.add('active');
       for (const [id, key] of [['yang-tab-repo','repo'],['yang-tab-explore','explore'],['yang-tab-rc','rc'],['yang-tab-nc','nc']])
@@ -10116,7 +10208,9 @@ function initV18Yang() {
   // said "Tree loaded". Returns true on success.
   // 1.81.0: live progress while the server parses a set (reading → parsing → checking)
   function yangParseProgress(setName, show) {
-    const t0 = Date.now();
+    const t0 = Date.now(), say = show;
+    let over = false;
+    show = m => { if (!over) say(m); };          // an answer that comes after the end must not replace "Loaded"
     const id = setInterval(async () => {
       const sec = Math.round((Date.now() - t0) / 1000) + 's';
       try {
@@ -10128,8 +10222,65 @@ function initV18Yang() {
         else show(`checking references across ${j.total} modules… (${sec})`);
       } catch (e) {}
     }, 1000);
-    return () => clearInterval(id);
+    return () => { over = true; clearInterval(id); };
   }
+
+  // 1.91.4: the YANG page comes back after a refresh: tab, module (its tree is not parsed again), search, controls.
+  // The RPC text stays only in this browser tab (sessionStorage): it can hold passwords.
+  const YLAST = 'hitech.yang.last';
+  const yangLast = () => { try { return JSON.parse(localStorage.getItem(YLAST) || '{}') || {}; } catch (e) { return {}; } };
+  let yangRestoring = false;
+  function yangRemember(change) {
+    if (yangRestoring) return;
+    try { localStorage.setItem(YLAST, JSON.stringify({ ...yangLast(), ...change })); } catch (e) {}
+  }
+  const Y_FIELDS = ['yang-nc2-op', 'yang-nc2-filter', 'yang-nc2-target', 'yang-nc2-dev'];
+  window.addEventListener('pagehide', () => {
+    if (!yangLast().tab) return;
+    const v = {}; Y_FIELDS.forEach(id => { v[id] = (document.getElementById(id) || {}).value || ''; });
+    yangRemember({ fields: v, search: document.getElementById('yang-tree-search').value,
+                   exact: document.getElementById('yang-search-exact').checked });
+    try { sessionStorage.setItem('hitech.yang.rpc', document.getElementById('yang-nc2-rpc').value); } catch (e) {}
+  });
+  let yangRestored = false;
+  async function yangRestore() {
+    if (yangRestored) return;
+    yangRestored = true;
+    const last = yangLast();
+    const tab = document.querySelector(`.yang-main-tab[data-ytab="${last.tab}"]`);
+    if (!tab || last.tab === 'repo') return;
+    yangRestoring = true;
+    try {
+      tab.click();
+      const until = async (id, value) => {              // the lists are filled by the tab, a moment later
+        const sel = document.getElementById(id);
+        for (let i = 0; i < 40 && value; i++) {
+          if ([...sel.options].some(o => o.value === value)) { sel.value = value; return true; }
+          await new Promise(r => setTimeout(r, 100));
+        }
+        return false;
+      };
+      const f = last.fields || {};
+      for (const id of Y_FIELDS) if (f[id]) { await until(id, f[id]); document.getElementById(id).dispatchEvent(new Event('change')); }
+      const rpc = document.getElementById('yang-nc2-rpc');
+      try { const t = sessionStorage.getItem('hitech.yang.rpc'); if (t && !rpc.value.trim()) rpc.value = t; } catch (e) {}
+      if (!last.set || !last.file || !['explore', 'nc'].includes(last.tab)) return;
+      const [setId, modId] = last.tab === 'nc' ? ['yang-nc2-set', 'yang-nc2-module'] : ['yang-x-set', 'yang-x-module'];
+      if (!await until(setId, last.set)) return;        // the set was deleted
+      document.getElementById(setId).dispatchEvent(new Event('change'));
+      if (!await until(modId, last.file)) return;
+      if (last.depth) document.getElementById('yang-depth-sel').value = last.depth;
+      if (await loadModuleTree(last.set, last.file, last.tab === 'nc' ? ncStatus : null) && last.search) {
+        document.getElementById('yang-search-exact').checked = !!last.exact;
+        document.getElementById('yang-tree-search').value = last.search;
+        runTreeSearch();
+      }
+    } finally { yangRestoring = false; }
+  }
+  document.querySelectorAll('.v18-nav-item[data-target="yang"]').forEach(n => n.addEventListener('click', yangRestore));
+  window.addEventListener('load', () => {
+    if (document.getElementById('v18-yang-section').classList.contains('active')) setTimeout(yangRestore, 300);
+  });
 
   const yangStatus = setStatus;
   async function loadModuleTree(setName, file, alsoShow) {
@@ -10139,13 +10290,14 @@ function initV18Yang() {
     file = file || document.getElementById('yang-x-module').value;
     if (!setName || !file) { setStatus('Pick a set and a module first', true); return false; }
     const depth = parseInt(document.getElementById('yang-depth-sel').value || '0', 10);
-    setStatus('Parsing set context (first load of a big set can take a while)…');
+    setStatus('Opening the module (a big set takes a while the first time)…');
     const stopProg = yangParseProgress(setName, m => setStatus(m));
     try {
       const d = await api('/api/yang/set-tree', {method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({set: setName, file, depth})}).finally(stopProg);
       renderTree(d.tree);
-      setStatus(`Loaded: ${d.tree.module} @ ${d.tree.revision} — set context, ${d.elapsed_s}s` +
+      yangRemember({ set: setName, file, depth: String(depth) });          // 1.91.4: open again after a refresh
+      setStatus(`Loaded: ${d.tree.module} @ ${d.tree.revision} — ${d.saved ? 'already parsed' : `set context, ${d.elapsed_s}s`}` +
                 (d.errors ? `, ${d.errors} error(s)` : '') + (d.warnings ? `, ${d.warnings} warning(s)` : ''));
       const flat = c => (c.children || []).reduce((a, x) => a + 1 + flat(x), 0);
       if (d.note) {
@@ -10873,9 +11025,11 @@ function initV18Yang() {
   function renderNcModuleList() {
     const q = (document.getElementById('yang-nc2-modfilter').value || '').toLowerCase();
     const sel = document.getElementById('yang-nc2-module');
+    const prev = sel.value;
     const shown = ncModules.filter(f => !q || f.toLowerCase().includes(q));
     sel.innerHTML = shown.map(f =>
       `<option value="${escapeHtml(f)}">${escapeHtml(f.replace(/\.yang$/, '').replace('@', ' @ '))}</option>`).join('');
+    if (shown.includes(prev)) sel.value = prev;
   }
   document.getElementById('yang-nc2-modfilter').addEventListener('input', renderNcModuleList);
   document.getElementById('yang-nc2-set').addEventListener('change', async () => {

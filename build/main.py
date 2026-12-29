@@ -105,7 +105,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.91.2"
+APP_VERSION = "hitech_automation_ai.1.91.4"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -732,8 +732,8 @@ class CliSendThin(BaseModel):
 
 
 def _open_rpc(payload: str, operation: str) -> tuple[str, dict]:
-    """1.91.2: take the <filter> or <config> out of a whole <rpc> message (the YANG page writes those), because
-    ncclient adds the <rpc> and the operation itself. Any other payload comes back as it is.
+    """1.91.2: for the export: take the <filter> or <config> out of a whole <rpc> message, because ncclient and
+    Ansible add the <rpc> and the operation themselves. Any other payload comes back as it is.
     Returns (payload, settings written in the message: target, source, default_operation ...)."""
     from lxml import etree
     try:
@@ -750,7 +750,7 @@ def _open_rpc(payload: str, operation: str) -> tuple[str, dict]:
     if name(op) not in ("get", "get-config", "edit-config"):
         if op is root:
             return payload, {}
-        raise ValueError(f"<{name(op)}> cannot be sent from this page. Use YANG, then Run RPC.")
+        raise ValueError(f"<{name(op)}> cannot be exported.")
     if name(op) != operation:                            # never write when the page says read
         raise ValueError(f"The payload is a <{name(op)}>, but Operation is '{operation}'. Choose {name(op)} in Operation.")
     found = {name(c): c for c in kids(op)}
@@ -761,7 +761,28 @@ def _open_rpc(payload: str, operation: str) -> tuple[str, dict]:
     for tag in ("default-operation", "test-option", "error-option"):
         if tag in found and found[tag].text:
             more[tag.replace("-", "_")] = found[tag].text.strip()
+    etree.indent(found[want], space="  ")
     return etree.tostring(found[want], encoding="unicode", with_tail=False), more
+
+
+def _payload_only(payload: str, operation: str = "") -> None:
+    """1.91.3: the NETCONF page takes only a <filter> or a <config>, as ncclient and Ansible do. ValueError says what to remove."""
+    from lxml import etree
+    try:
+        root = etree.fromstring(payload.strip().encode())
+    except etree.XMLSyntaxError:
+        return                                           # the usual error message says what is wrong
+    name = etree.QName(root).localname
+    if name in ("rpc", "get", "get-config", "edit-config"):
+        keep = "<config> ... </config>" if name == "edit-config" or b"edit-config" in etree.tostring(root) else "<filter> ... </filter>"
+        op = next((etree.QName(c).localname for c in root if isinstance(c.tag, str)), "") if name == "rpc" else name
+        extra = " and ".join(f"<{x}>" for x in (["rpc"] if name == "rpc" else []) + ([op] if op else []))
+        raise ValueError(f"Remove {extra} from the payload. Keep only {keep}. "
+                         "The app sends <rpc> and the operation by itself, as ncclient and Ansible do.")
+    if operation == "edit-config" and name == "filter":
+        raise ValueError("edit-config needs a <config>, this is a <filter>. To read, choose get or get-config in Operation.")
+    if operation in ("get", "get-config") and name == "config":
+        raise ValueError(f"{operation} needs a <filter>, this is a <config>. To write it, choose edit-config in Operation.")
 
 
 @app.post("/api/netconf-send")
@@ -773,7 +794,7 @@ def api_netconf_send(req: NetconfSendThin):
     if _inventory.wrong_kind(d):
         raise HTTPException(400, _inventory.wrong_kind(d))
     try:
-        req.payload, more = _open_rpc(req.payload, req.operation)
+        _payload_only(req.payload, req.operation)
     except ValueError as e:
         return JSONResponse({"ok": False, "error": str(e), "log": []}, status_code=200)
     if req.operation != "edit-config":       # 1.87.0: <filter> typed without its namespace: the device refuses it
@@ -786,18 +807,23 @@ def api_netconf_send(req: NetconfSendThin):
         password=d.password,
         device_params=_nctools._ncclient_device_name(d.device_type),
     )
-    try:
-        sr = SendRequest(**{**dict(device=device, operation=req.operation, mode="single", target=req.target,
-                                   source=req.source, config_xml=req.payload), **more})
-    except ValueError as e:                  # a datastore or option in the <rpc> that does not exist
-        return JSONResponse({"ok": False, "error": str(e), "log": []}, status_code=200)
+    sr = SendRequest(
+        device=device,
+        operation=req.operation,
+        mode="single",
+        target=req.target,
+        source=req.source,
+        config_xml=req.payload,
+    )
     res = api_send(sr)
     if isinstance(res, dict) and res.get("ok"):
         reply = "\n\n".join(s.get("reply_xml", "") for s in res.get("steps", []) if s.get("reply_xml"))
         from tools.ui_results import set_last_result
         set_last_result("netconf", reply or "", device=req.device_name,
                         query=req.operation, kind="xml")
-        return {"ok": True, "response": reply or "(empty reply)", "log": res.get("log", []), "sent": req.payload}
+        return {"ok": True, "response": reply or "(empty reply)", "log": res.get("log", []),
+                "sent": {"op": req.operation, "payload": req.payload, "target": sr.target, "source": sr.source,
+                         "default_operation": sr.default_operation or ""}}   # what the export writes
     err = res.get("error") if isinstance(res, dict) else "send failed"
     log_lines = res.get("log", []) if isinstance(res, dict) else []
     return JSONResponse({"ok": False, "error": err, "log": log_lines}, status_code=200)
@@ -823,14 +849,12 @@ def api_netconf_validate(req: NetconfValidateThin):
         raise HTTPException(400, _inventory.wrong_kind(d))
     if not (req.payload or "").strip():
         raise HTTPException(400, "payload is empty")
-    if re.match(r"\s*(<\?xml[^>]*>\s*)?<(\w+:)?(rpc|get|get-config|edit-config|filter)\b", req.payload):
-        if re.search(r"<(\w+:)?(filter|get|get-config)\b", req.payload) and "edit-config" not in req.payload:
-            return {"ok": False, "supported": True, "log": [],
-                    "error": "Validate checks a configuration (<config>). This payload only reads: use Send via NETCONF."}
-        try:
-            req.payload, _ = _open_rpc(req.payload, "edit-config")
-        except ValueError as e:
-            return {"ok": False, "supported": True, "log": [], "error": str(e)}
+    try:
+        _payload_only(req.payload, "edit-config" if "<config" in req.payload else "")
+        if re.match(r"\s*(<\?xml[^>]*>\s*)?<(\w+:)?filter\b", req.payload):
+            raise ValueError("Validate checks a <config>. This is a <filter>, it only reads: use Send via NETCONF.")
+    except ValueError as e:
+        return {"ok": False, "supported": True, "log": [], "error": str(e)}
     from tools import netconf_tools as _nctools
     device = DeviceInfo(
         host=d.host,
@@ -3971,7 +3995,7 @@ class YangSetTreeReq(BaseModel):
 
 
 @app.post("/api/yang/set-tree")
-def api_yang_set_tree(req: YangSetTreeReq):
+def api_yang_set_tree(req: YangSetTreeReq, request: Request):
     """Resolved tree of one module parsed in its SET context: groupings
     expanded and augments from other set modules merged in."""
     try:
@@ -3980,6 +4004,15 @@ def api_yang_set_tree(req: YangSetTreeReq):
             return JSONResponse({"ok": False, "error": "unknown set"}, status_code=200)
         import time as _t
         t0 = _t.time()
+        from tools import yang_cache               # 1.91.4: parsed before, also before a restart of the app
+        saved = yang_cache.path_for(yang_store._repo_path(s["repo"]), s["modules"], req.file, req.depth)
+        data = yang_cache.load(saved)
+        if data:
+            from fastapi import Response
+            if "gzip" in request.headers.get("accept-encoding", ""):
+                return Response(data, media_type="application/json", headers={"Content-Encoding": "gzip"})
+            import gzip as _gz
+            return Response(_gz.decompress(data), media_type="application/json")
         mods, errors = yang_parser.parse_set(
             yang_store._repo_path(s["repo"]), s["modules"], s["name"])
         if req.file not in mods:
@@ -4014,9 +4047,11 @@ def api_yang_set_tree(req: YangSetTreeReq):
         # v1.42.0: surface the actual BLOCKING findings (not a generic guess)
         triage = yang_parser.triage_findings(errors)
         blocking = [g for g in triage["groups"] if not g["benign"]][:6]
-        return {"ok": True, "tree": tree, "warnings": len(errors) - len(errs),
-                "errors": len(errs), "note": note, "blocking": blocking,
-                "elapsed_s": round(_t.time() - t0, 1)}
+        answer = {"ok": True, "tree": tree, "warnings": len(errors) - len(errs),
+                  "errors": len(errs), "note": note, "blocking": blocking,
+                  "elapsed_s": round(_t.time() - t0, 1)}
+        yang_cache.save(saved, {**answer, "elapsed_s": 0, "saved": True})
+        return answer
     except Exception as e:
         log.exception("yang set-tree failed")
         return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=200)
@@ -4430,6 +4465,11 @@ def api_export_ansible(req: AnsibleExportReq):
         else:
             ns = {}
             for st in req.steps:
+                if st.get("payload"):                    # a whole <rpc>: Ansible adds that itself (1.91.3)
+                    op = {"state": "get", "config": "get-config"}.get(st.get("op"), st.get("op") or "get")
+                    st["payload"], more = _open_rpc(st["payload"], op)
+                    for k, v in more.items():
+                        st.setdefault(k, v)
                 if st.get("xpath"):
                     st["xpath"] = py_export.normalize_xpath(st["xpath"])
                     if d:
