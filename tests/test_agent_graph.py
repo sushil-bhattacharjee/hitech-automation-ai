@@ -126,11 +126,48 @@ def names(r):
     return [t.tool_name for t in r.trace if t.kind == "tool_result"]
 
 
-def test_answer_without_tools_is_the_same_as_the_loop():
+def test_answer_without_tools():
     a = ask(Model("hello"))
-    b = go(agent.run_agent(Model("hello"), "m", [ChatMessage("user", "hi")], "sys", DeviceContext()))
-    assert (a.final_answer, a.stopped_reason, a.iterations, a.total_cost_usd) == (b.final_answer, b.stopped_reason, b.iterations, b.total_cost_usd)
-    assert [t.kind for t in a.trace] == [t.kind for t in b.trace]
+    assert (a.final_answer, a.stopped_reason, a.iterations, a.total_cost_usd) == ("hello", "completed", 1, 0.01)
+    assert [t.kind for t in a.trace] == ["llm_text", "final"]
+
+
+def test_speed_of_every_model_call():
+    class Slow(Model):
+        async def chat(self, *a, **k):
+            r = await super().chat(*a, **k)
+            r.extra = {"gen_ms": 100.0} if len(self.seen) == 1 else {}      # the first like Ollama, the second like a cloud model
+            r.eval_duration_ms = 500.0
+            return r
+    r = ask(Slow([("list_devices", {})], "r1 is there"))
+    assert [(c["iteration"], c["tokens_per_sec"], c["exact"]) for c in r.model_calls] == [(1, 50.0, True), (2, 10.0, False)]
+    assert agent.result_to_dict(r)["model_calls"][0]["tokens_out"] == 5
+    assert [c["cost_usd"] for c in r.model_calls] == [0.01, 0.01] and r.total_cost_usd == 0.02
+
+
+def test_progress_is_there_only_while_the_agent_works():
+    seen = []
+
+    class Looking(Model):
+        async def chat(self, *a, **k):
+            seen.append(agent.progress("run_progress1"))
+            return await super().chat(*a, **k)
+    ask(Looking([("list_devices", {})], "ok"), external_run_id="run_progress1")
+    assert [(p["running"], p["step"], p["doing"]) for p in seen] == [(True, 1, "model"), (True, 2, "model")]
+    assert seen[0]["tokens"] == 0 and seen[1]["tokens"] == 15 and seen[1]["cost_usd"] == 0.01 and agent.progress("run_progress1") == {"running": False}
+    r = ask(Model(EDIT, "done"))
+    assert agent.progress(r.run_id) == {"running": False}                   # it waits for Approve: nothing runs
+
+
+def test_a_change_that_waited_in_an_older_version_still_works(device):
+    r = ask(Model(EDIT, "done"))
+    f = ag._folder() / f"{r.run_id}.json"
+    d = json.loads(f.read_text())
+    del d["state"]["model_calls"]
+    f.write_text(json.dumps(d))
+    restart()
+    r = decide(r, True, model=Model("done"))
+    assert r.stopped_reason == "completed" and device.sent == 1 and len(r.model_calls) == 1
 
 
 def test_read_tool_then_answer():

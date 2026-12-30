@@ -1,4 +1,4 @@
-"""The AI agent as a LangGraph graph (1.92.0). The page uses it since 1.92.1; without its tick the loop in agent.py runs.
+"""The AI agent of AI Chat: a LangGraph graph (1.92.0; the only agent since 1.93.0, before there was also a plain loop).
 
     START -> model -> tools -> model ... -> END
                         |
@@ -8,7 +8,7 @@
                      apply  -> verify -> model
                         '-> END            (rejected without a reason)
 
-What the graph does more than the loop:
+What it does:
   * a waiting approval is saved in <state folder>/agent_paused/, so it is still there after a restart of the app
   * after an approved change the code reads the device again (tools/verify.py) and tells the model what is really there;
     a wrong result may be corrected, MAX_FIXES times at most, each time with a new approval
@@ -32,7 +32,7 @@ from typing import Any, Optional
 from typing_extensions import TypedDict
 
 from agent import (DEFAULT_MAX_ITERATIONS, AgentResult, AgentStep, _clear_cancel, _extract_approval_pending, _reject_message,
-                   is_cancelled)
+                   clear_progress, is_cancelled, set_progress)
 from llm_providers import ChatMessage, ProviderError, ToolCall
 from tools import DeviceContext, audit, cli_tools, execute_tool, get_tool_definitions, mcp_bridge, netconf_tools, restconf_tools, verify
 
@@ -82,6 +82,7 @@ class State(TypedDict, total=False):
     tokens_in: int
     tokens_out: int
     cost: float
+    model_calls: list              # 1.93.0: tokens and speed of every model call
     stopped: Optional[str]
     answer: str
 
@@ -137,6 +138,16 @@ def _refused_tool(name: str, s: State) -> str:
     return ""
 
 
+def _speed(n: int, r, took: float) -> dict:
+    """1.93.0: how fast the model wrote. Ollama tells its own writing time (exact); for the others it is tokens / time of the
+    whole call, so the waiting and the reading of the question count too."""
+    writing = (r.extra or {}).get("gen_ms")
+    ms = writing or r.eval_duration_ms or took * 1000
+    out = r.output_tokens or 0
+    return {"iteration": n, "model": r.model, "tokens_in": r.input_tokens or 0, "tokens_out": out, "seconds": took, "cost_usd": r.cost_usd,
+            "tokens_per_sec": round(out / (ms / 1000), 1) if out and ms else None, "exact": bool(writing)}
+
+
 # ------------------------------------------------------------------ nodes
 async def model_node(s: State, runtime) -> dict:
     n = s["step"] + 1
@@ -150,6 +161,8 @@ async def model_node(s: State, runtime) -> dict:
         history.append(_msg("system", FOCUS_TEXT))
         out["focused"] = True
     tools = [t for t in get_tool_definitions() if not _refused_tool(t.name, s)]
+    set_progress(s["run_id"], step=n, limit=s["limit"], doing="model", tool=None, tokens=s["tokens_in"] + s["tokens_out"],
+                 cost_usd=s["cost"])
     start = time.monotonic()
     for again in (True, False):
         try:
@@ -164,7 +177,9 @@ async def model_node(s: State, runtime) -> dict:
     info = dict(iteration=n, input_tokens=r.input_tokens, output_tokens=r.output_tokens, cost_usd=r.cost_usd, model=r.model,
                 elapsed_seconds=took)
     out.update(tokens_in=s["tokens_in"] + (r.input_tokens or 0), tokens_out=s["tokens_out"] + (r.output_tokens or 0),
-               cost=s["cost"] + (r.cost_usd or 0.0))
+               cost=s["cost"] + (r.cost_usd or 0.0), model_calls=(s.get("model_calls") or []) + [speed := _speed(n, r, took)])
+    set_progress(s["run_id"], tokens=out["tokens_in"] + out["tokens_out"], tokens_per_sec=speed["tokens_per_sec"], exact=speed["exact"],
+                 cost_usd=out["cost"])
     trace = list(s["trace"])
     if r.content and r.content.strip():
         trace.append(_step(kind="llm_text", text=r.content, **info))
@@ -187,6 +202,7 @@ async def tools_node(s: State, runtime) -> dict:
         if c["name"] == "propose_cli_config" and c["arguments"].get("save") and not s.get("may_save"):
             c = {**c, "arguments": {**c["arguments"], "save": False}}           # 1.92.2: to startup only when the user asked for it
         trace.append(_step(kind="tool_call", iteration=n, tool_name=c["name"], tool_args=c["arguments"]))
+        set_progress(s["run_id"], doing="tool", tool=c["name"])
         start, no = time.monotonic(), _refused_tool(c["name"], s)
         output, error = (no, True) if no else await execute_tool(ToolCall(**c), runtime.context.device)
         ask = _extract_approval_pending(output)
@@ -210,6 +226,8 @@ def approval_node(s: State) -> dict:
 async def apply_node(s: State) -> dict:
     pid, yes, reason = s["pending"].get("proposal_id", ""), bool(s["decision"]["approved"]), (s["decision"].get("reason") or "").strip()
     start = time.monotonic()
+    set_progress(s["run_id"], step=s["step"], limit=s["limit"], doing="apply" if yes else "model", tool=None, tokens=s["tokens_in"] + s["tokens_out"],
+                 cost_usd=s["cost"])
     result, bad, tool = await _decide(pid, yes)
     audit.log_event("agent_resumed", run_id=s["run_id"], proposal_id=pid, approved=yes, engine="graph")
     device = s["pending"].get("device_name") or "(unknown)"
@@ -230,6 +248,7 @@ async def verify_node(s: State) -> dict:
         p, state = _APPLIED.pop(a["pid"], None) or _proposal(a["pid"]), "different" if a["error"] else ""
         if p is not None:                                  # also after an error: part of the change, or all of it, may be there
             start = time.monotonic()
+            set_progress(s["run_id"], doing="check", tool=None)
             state, found = await verify.check(p)
             state = "different" if a["error"] and state != "ok" else state
             trace.append(_step(kind="tool_result", iteration=s["step"], tool_name="check on the device", tool_result=found,
@@ -301,7 +320,7 @@ _GRAPH = None
 
 
 def graph():
-    """Built at first use: importing LangGraph takes a moment, and the loop does not need it."""
+    """Built at first use: importing LangGraph takes a moment."""
     global _GRAPH
     if _GRAPH is None:
         os.environ["LANGSMITH_TRACING"] = os.environ["LANGCHAIN_TRACING_V2"] = "false"     # nothing goes to LangSmith
@@ -412,7 +431,7 @@ async def _go(run_id: str, start, run: Run) -> AgentResult:
             trace=[AgentStep(**t) for t in s["trace"]], iterations=s["step"],
             stopped_reason="awaiting_approval" if paused else s["stopped"],
             total_input_tokens=s["tokens_in"], total_output_tokens=s["tokens_out"], total_cost_usd=s["cost"],
-            run_id=run_id, pending_proposal=s["pending"] if paused else None)
+            model_calls=s.get("model_calls") or [], run_id=run_id, pending_proposal=s["pending"] if paused else None)
     except Exception:
         await g.checkpointer.adelete_thread(run_id)
         raise
@@ -420,12 +439,13 @@ async def _go(run_id: str, start, run: Run) -> AgentResult:
         netconf_tools.close_all_sessions_for_run(run_id)
         netconf_tools.set_agent_run_id(None)
         _clear_cancel(run_id)
+        clear_progress(run_id)
 
 
 async def run_agent(provider, model: str, user_messages: list, system_prompt: str, device_ctx: DeviceContext,
                     max_iterations: int = DEFAULT_MAX_ITERATIONS, max_tokens: int = 2048, external_run_id: Optional[str] = None,
                     num_ctx: int = 0) -> AgentResult:
-    """The same call and the same answer as agent.run_agent."""
+    """One question to the agent: until its answer, or until a change waits for Approve."""
     try:
         if await mcp_bridge.ensure_ready() and mcp_bridge.tool_definitions():
             system_prompt += mcp_bridge.system_hint()
@@ -439,7 +459,7 @@ async def run_agent(provider, model: str, user_messages: list, system_prompt: st
         run_id=run_id, model=model, max_tokens=max_tokens, num_ctx=num_ctx, limit=max_iterations, step=0,
         history=[_msg("system", system_prompt)] + [_msg(m.role, m.content) for m in user_messages],
         trace=[], calls=[], transports=transports_for(user_messages), may_save=_asks_to_save(user_messages), focused=False, fixes=0, pending=None, pending_call="",
-        decision=None, applied=None, tokens_in=0, tokens_out=0, cost=0.0, stopped=None, answer="")
+        decision=None, applied=None, tokens_in=0, tokens_out=0, cost=0.0, model_calls=[], stopped=None, answer="")
     return await _go(run_id, state, Run(provider, device_ctx))
 
 

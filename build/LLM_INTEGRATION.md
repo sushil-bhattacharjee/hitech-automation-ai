@@ -54,7 +54,7 @@ implement `ChatProvider` — no changes to the chat UI, RAG, or agent.
 ```
 build/
 ├── main.py                            FastAPI app, HTTP routes
-├── agent.py                           ReAct loop (tool-calling orchestrator)
+├── agent.py                           steps, result, progress and Stop of an agent run
 ├── llm_providers/                     ⬅ all LLM integration code
 │   ├── __init__.py                    package init, exports
 │   ├── base.py                        ChatProvider interface + data classes
@@ -77,7 +77,7 @@ build/
 | Talk to Ollama HTTP API | `llm_providers/ollama_provider.py` | Encapsulated |
 | Talk to Claude API via SDK | `llm_providers/anthropic_provider.py` | Encapsulated |
 | Common data shapes (`ChatMessage`, `ChatResponse`, `ToolDefinition`, `ToolCall`) | `llm_providers/base.py` | Shared by all providers |
-| Multi-turn agentic loop | `agent.py` | Provider-agnostic |
+| Multi-turn agentic loop | `agent_graph.py` | Provider-agnostic |
 | RAG retrieval (chunks from corpus) | `rag_retriever.py` | Provider-agnostic |
 | Cost calculation for paid APIs | `anthropic_provider.py: PRICING` | Provider-specific |
 | Where Anthropic SDK reads the API key from | `anthropic_provider.py: __init__` | Centralized |
@@ -496,7 +496,7 @@ once.
 
 ## 8. Agentic tool calling — provider-agnostic too
 
-The ReAct loop in `agent.py` is the same for any provider:
+The agent in `agent_graph.py` is the same for any provider:
 
 ```python
 async def run_agent(provider, model, messages, tools, max_iterations=8):
@@ -531,7 +531,7 @@ The provider's `chat()` method handles the API-specific translation:
 - For **Ollama**, role="tool" messages are sent natively as `role:"tool"`.
 - For **Anthropic**, role="tool" messages are translated into `role:"user"` with a `tool_result` content block (because that's what Claude expects).
 
-This translation happens entirely inside the provider — `agent.py` never sees
+This translation happens entirely inside the provider — `agent_graph.py` never sees
 the API-specific shape.
 
 ---
@@ -751,4 +751,4 @@ For the full code, see:
 - `build/llm_providers/ollama_provider.py`
 - `build/llm_providers/anthropic_provider.py`
 - `build/main.py` (look for `_resolve_provider` and `_do_chat`)
-- `build/agent.py` (provider-agnostic agent loop)
+- `build/agent_graph.py` (provider-agnostic agent loop)

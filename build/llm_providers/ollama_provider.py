@@ -317,5 +317,6 @@ class OllamaProvider(ChatProvider):
             eval_duration_ms=(time.time() - t0) * 1000.0,
             tool_calls=tool_calls,
             stop_reason=stop,
-            extra={"estimated_input_tokens": est_input},
+            extra={"estimated_input_tokens": est_input,
+                   **({"gen_ms": data["eval_duration"] / 1e6} if data.get("eval_duration") else {})},   # 1.93.0: exact tokens/s
         )

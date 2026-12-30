@@ -382,9 +382,9 @@ Ollama's own copy, if you have one, is called `gpt-oss:120b` (with `:`) and runs
 
 On your own machine, with your own Google account: [gpt-oss-120b.md](gpt-oss-120b.md), step by step.
 
-## The LangGraph agent in AI Chat (1.92.0)
+## The agent in AI Chat (LangGraph)
 
-Tick **🤖 Agentic**. **🕸 LangGraph** is ticked already (since 1.92.1); untick it and the older agent runs.
+Tick **🤖 Agentic**. The agent is a LangGraph graph (since 1.93.0 the only one; the older loop is gone).
 
 ```
 question -> model -> tools -> model ... -> answer
@@ -403,7 +403,20 @@ question -> model -> tools -> model ... -> answer
 - **The transport is kept.** Name RESTCONF, CLI or NETCONF in your question; without a name it is NETCONF. The AI gets only those tools for changes.
 - **Whole sections are safe**: the AI cannot delete or replace all interfaces, all of `router`, `vrf` and so on, only one entry of them.
 - **Nexus too** (1.92.2): NETCONF, RESTCONF and CLI, tried on nx9K73 with NX-OS 10.4. A CLI change is saved to startup only when you ask for it.
-- Needs the package `langgraph` (`pip install -r requirements-ai.txt`). Without it the tick box is not shown.
+- Needs the package `langgraph` (`pip install -r requirements-ai.txt`). Without it the chat works, but 🤖 Agentic gives an error that says so.
+
+### What it uses: tokens, cost, speed (1.93.0)
+
+**LangGraph uses no tokens.** It is a Python library on your machine that decides which step comes next. The tokens are used by the AI model,
+which is called **once for each step**. Every call sends the whole conversation again, with the results of the tools, so a question with 4 steps
+uses much more than a normal chat question.
+
+- **While it works:** `Step 2 · 🛠 get_config · 3 s · 🔢 5400 tokens so far · 💰 A$0.02 · ⚡ 41 tokens/s`
+- **In the answer, for each step:** tokens in and out, cost, tokens/s, seconds
+- **At the end:** all tokens, the cost of the whole question, the average tokens/s and the number of model calls
+- Reading the device, Approve, applying and the check afterwards cost nothing: no AI is used for them
+- `≈` in front of tokens/s: for Claude and Google it is tokens / time of the whole call. Ollama gives the exact speed
+- A model on your own computer (Ollama) is free; its tokens are still counted
 
 ## Configure from AI Chat: NETCONF, RESTCONF or CLI (1.89.0)
 

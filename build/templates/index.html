@@ -1686,8 +1686,8 @@ out-octets = state/counters/out-octets</textarea>
       <details><summary>RAG behavior in v1.8</summary>
         <p style="font-size:12px; color:#475569; padding:6px 0;">When "Use RAG" is checked in agentic chat, the server fetches top-5 corpus chunks for your prompt and prepends them to the system prompt before the agent loop starts. The agent's <code>search_corpus</code> tool is still available for follow-up queries.</p>
       </details>
-      <details><summary>LangGraph (1.92.0)</summary>
-        <p style="font-size:12px; color:#475569; padding:6px 0;">With <strong>🤖 Agentic</strong> the agent runs as a LangGraph graph (<strong>🕸 LangGraph</strong> is ticked): model → tools → approval → apply → check. A change that waits for Approve is saved, so it is still there after a reload or a restart (12 hours). After Approve the app reads the device again and compares it with the change, without AI; if something is missing, the AI may propose a correction, three times at most, each with your Approve. Changes use the transport that you name, NETCONF when you name none. Untick it for the older agent.</p>
+      <details><summary>LangGraph: the agent</summary>
+        <p style="font-size:12px; color:#475569; padding:6px 0;">With <strong>🤖 Agentic</strong> the agent runs as a LangGraph graph: model → tools → approval → apply → check. A change that waits for Approve is saved, so it is still there after a reload or a restart (12 hours). After Approve the app reads the device again and compares it with the change, without AI; if something is missing, the AI may propose a correction, three times at most, each with your Approve. Changes use the transport that you name, NETCONF when you name none. LangGraph is a Python library that runs on this machine: it uses no tokens. The AI model is called once for each step, and those calls use the tokens.</p>
       </details>
       <details><summary>Stop button behavior</summary>
         <p style="font-size:12px; color:#475569; padding:6px 0;">Clicking Stop during an agent run posts to <code>/api/agent-cancel</code> with the run_id. The agent loop checks the cancellation flag at every iteration boundary and tool-dispatch boundary. Any tool call already in-flight will finish; the loop exits cleanly with <code>stopped_reason="cancelled"</code> immediately after.</p>
@@ -2829,14 +2829,9 @@ out-octets = state/counters/out-octets</textarea>
       <input id="chat-attach-ctx" type="checkbox">
       📎 Attach context
     </label>
-    <label style="margin-left:10px;" id="chat-agent-wrap" title="Let the LLM call read-only tools (show commands, RAG search) to investigate before answering">
+    <label style="margin-left:10px;" id="chat-agent-wrap" title="The AI works in steps (LangGraph): it reads your devices with tools, and proposes changes. Nothing is changed before you click Approve">
       <input id="chat-use-agent" type="checkbox">
       🤖 Agentic
-    </label>
-    <!-- 1.92.0: the LangGraph agent (agent_graph.py); unticked = the older loop -->
-    <label style="margin-left:10px; display:none;" id="chat-graph-wrap" title="Run the agent as a LangGraph graph. A change that waits for Approve survives a restart, and after Approve the app reads the device again to check the change.">
-      <input id="chat-use-graph" type="checkbox">
-      🕸 LangGraph
     </label>
     <!-- v1.51.2: Cisco Modeling Labs (cml-mcp) status — click to re-check / reconnect -->
     <span id="chat-cml-status" class="cml-pill" style="display:none;" title="Cisco Modeling Labs (cml-mcp)"><span class="cml-dot"></span> CML</span>
@@ -3806,6 +3801,28 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
+// 1.93.0: while the agent works: which step, what it does, tokens so far and tokens/s of the last model call.
+function watchAgent(runId, el) {
+  const DOING = { model: '🤖 the model is thinking', apply: '📤 sending the approved change', check: '🔎 checking the device' };
+  let busy = false;
+  const timer = setInterval(async () => {
+    const id = runId();
+    if (!id || busy) return;
+    busy = true;
+    try {
+      const r = await fetch('/api/agent/progress/' + encodeURIComponent(id), { cache: 'no-store' });
+      const p = r.ok ? await r.json() : {};
+      if (p.running && el.isConnected) {
+        el.textContent = `Step ${p.step} · ${p.doing === 'tool' ? '🛠 ' + p.tool : DOING[p.doing] || p.doing} · ${Math.round(p.seconds)} s` +
+          (p.tokens ? ` · 🔢 ${p.tokens} tokens so far` : '') + (p.cost_usd ? ` · 💰 ${formatCost(p.cost_usd)}` : '') +
+          (p.tokens_per_sec ? ` · ⚡ ${p.exact ? '' : '≈ '}${p.tokens_per_sec} tokens/s` : '');
+      }
+    } catch (e) { /* only a display: the run goes on */ }
+    busy = false;
+  }, 1000);
+  return () => clearInterval(timer);
+}
+
 // 1.74.2: skip = steps already shown in the reply before the approval
 function renderAgentTrace(result, skip = 0) {
   const parts = [`<div class="agent-trace">`];
@@ -3814,9 +3831,16 @@ function renderAgentTrace(result, skip = 0) {
   parts.push(`</div>`);
 
   // v1.6.0: compute per-iteration timing totals for the iteration header
-  const iterTotalSec = {};
+  // 1.93.0: the model's time comes from model_calls (also for a step that only called a tool), and counts once
+  const iterTotalSec = {}, speeds = {};
+  const before = new Set(result.trace.slice(0, skip).map(t => t.iteration));   // their numbers are in the reply above
+  for (const c of result.model_calls || []) {
+    if (before.has(c.iteration)) continue;
+    iterTotalSec[c.iteration] = (iterTotalSec[c.iteration] || 0) + c.seconds;
+    (speeds[c.iteration] ||= []).push(`🔢 in ${c.tokens_in} / out ${c.tokens_out} tokens` + (c.cost_usd != null ? ` · 💰 ${formatCost(c.cost_usd)}` : '') + (c.tokens_per_sec ? ` · ⚡ ${c.exact ? '' : '≈ '}${c.tokens_per_sec} tokens/s` : ''));
+  }
   for (const step of result.trace) {
-    if (step.elapsed_seconds != null) {
+    if (step.elapsed_seconds != null && (!result.model_calls || step.kind === 'tool_result')) {
       iterTotalSec[step.iteration] = (iterTotalSec[step.iteration] || 0) + step.elapsed_seconds;
     }
   }
@@ -3824,11 +3848,11 @@ function renderAgentTrace(result, skip = 0) {
   let lastIter = -1;
   if (skip > 0) parts.push(`<div style="font-size:11px; color:var(--muted);">… ${skip} earlier step(s) shown above</div>`);
   for (const step of result.trace.slice(skip)) {   // 1.74.2: only steps not shown yet
-    if (step.kind === 'final') continue;  // final answer is shown below as Markdown
+    if (step.kind === 'final' && !speeds[step.iteration]) continue;  // final answer is shown below as Markdown
     if (step.iteration !== lastIter) {
       const t = iterTotalSec[step.iteration];
       const tStr = (t != null) ? ` <span style="opacity:0.7;">(${t.toFixed(1)}s)</span>` : '';
-      parts.push(`<div style="font-size:11px; color:var(--muted); margin-top:8px;">— iteration ${step.iteration}${tStr} —</div>`);
+      parts.push(`<div style="font-size:11px; color:var(--muted); margin-top:8px;">— iteration ${step.iteration}${tStr}${speeds[step.iteration] ? ' · ' + speeds[step.iteration].join(' · ') : ''} —</div>`);
       lastIter = step.iteration;
     }
     if (step.kind === 'llm_text' && step.text && step.text.trim()) {
@@ -3870,13 +3894,22 @@ function renderAgentTrace(result, skip = 0) {
   let footer = '';
   if (meta.length) {
     footer = `🔢 total tokens: ${meta.join(' / ')}`;
+    if (result.model_calls?.some(c => c.cost_usd != null)) footer += ` · 💰 ${formatCost(result.total_cost_usd)}`;   // 1.93.0
+    else if (result.model_calls?.length && !result.model_calls.some(c => isCloudModel(c.model))) footer += ' · 💰 free (your own model)';
+  }
+  const writing = (result.model_calls || []).filter(c => c.tokens_per_sec);   // 1.93.0: the average of all model calls
+  if (footer && writing.length) {
+    const secs = writing.reduce((a, c) => a + c.tokens_out / c.tokens_per_sec, 0);
+    footer += ` · ⚡ ${writing.every(c => c.exact) ? '' : '≈ '}${(writing.reduce((a, c) => a + c.tokens_out, 0) / secs).toFixed(1)} tokens/s`;
+    footer += ` · ${result.model_calls.length} model call${result.model_calls.length > 1 ? 's' : ''}`;
   }
   // v1.6.0: add total wall-clock to the footer
-  const totalSec = Object.values(iterTotalSec).reduce((a,b) => a+b, 0);
+  const totalSec = (result.model_calls || []).reduce((a, c) => a + c.seconds, 0) + result.trace.reduce((a, t) =>
+    a + (t.elapsed_seconds != null && (!result.model_calls || t.kind === 'tool_result') ? t.elapsed_seconds : 0), 0);
   if (totalSec > 0) {
     footer = footer ? `${footer} · ⏱ ${totalSec.toFixed(1)}s total` : `⏱ ${totalSec.toFixed(1)}s total`;
   }
-  if (footer) parts.push(`<div class="agent-meta">*${footer}*</div>`);
+  if (footer) parts.push(`<div class="agent-meta">${footer}</div>`);
 
   return parts.join('');
 }
@@ -3994,12 +4027,7 @@ function closeApprovalModal() {
   CURRENT_APPROVAL_RUN_ID = null;
 }
 
-// 1.92.0: LangGraph. The tick box is there when it is installed; changes that wait for Approve come back after a reload or a restart.
-let GRAPH_HERE = false;
-function showGraphBox() {
-  document.getElementById('chat-graph-wrap').style.display =
-    GRAPH_HERE && document.getElementById('chat-use-agent').checked ? '' : 'none';
-}
+// 1.92.0: changes that wait for Approve come back after a reload or a restart.
 async function loadWaitingChanges() {
   let d;
   try {
@@ -4007,8 +4035,6 @@ async function loadWaitingChanges() {
     if (!r.ok) return;                                   // not signed in, or the AI part is not installed
     d = await r.json();
   } catch { return; }
-  GRAPH_HERE = d.graph;
-  showGraphBox();
   for (const w of d.waiting) {
     if (document.querySelector(`[data-waiting="${w.run_id}"]`)) continue;
     const when = new Date(w.saved * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -4036,6 +4062,11 @@ async function submitApprovalDecision(approved) {
   // 1.64.3: set when the run pauses again on its next proposal. Before, `finally` closed the
   // modal it had just reopened, so the next proposal never showed an Approve button.
   let reopened = false;
+  const busyLine = document.createElement('div');            // 1.93.0: what happens after Approve
+  busyLine.className = 'chat-agent-busy';
+  busyLine.style.cssText = 'font-size:12px; color:var(--muted); padding:6px 10px;';
+  document.getElementById('chat-history').appendChild(busyLine);
+  const stopWatching = watchAgent(() => runId, busyLine);
 
   try {
     const r = await fetch('/api/agent/approve', {
@@ -4070,6 +4101,7 @@ async function submitApprovalDecision(approved) {
     rejectBtn.disabled = false;
     approveBtn.textContent = '✓ Approve & Commit';
     rejectBtn.textContent = '✕ Reject';
+    stopWatching(); busyLine.remove();
     if (!reopened) closeApprovalModal();   // keep the next proposal's modal open
   }
 }
@@ -4255,7 +4287,7 @@ async function sendChat() {
   const thinking = document.createElement('div');
   thinking.id = 'chat-thinking';
   if (agentMode) {
-    thinking.textContent = `🤖 Agent thinking… may run several tool calls (up to ~30 s)`;
+    thinking.textContent = `🤖 Agent thinking…`;
   } else if (compareMode) {
     const modelB = document.getElementById('chat-model-b').value.trim() || 'claude-sonnet-4-6';
     thinking.textContent = `🤔 Thinking… running ${model} and ${modelB} in parallel`;
@@ -4283,14 +4315,16 @@ async function sendChat() {
         max_iterations: 8,
         max_tokens: getCurrentMaxTokens(),    // v1.7.0
         num_ctx: getCurrentNumCtx(),       // v1.10.0 (issue-5)
-        engine: GRAPH_HERE && document.getElementById('chat-use-graph').checked ? 'graph' : 'loop',   // 1.92.0
       };
-      const r = await fetch('/api/chat-agent', {
+      const asking = fetch('/api/chat-agent', {
         ...fetchOpts,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
+      const stopWatching = watchAgent(() => V18_CURRENT_RUN_ID, thinking);   // 1.93.0
+      let r;
+      try { r = await asking; } finally { stopWatching(); }
       thinking.remove();
       if (!r.ok) {
         const err = await r.json().catch(() => ({ detail: r.statusText }));
@@ -12725,10 +12759,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // v1.3.1: Token counter updates as you type/toggle
   document.getElementById('chat-input').addEventListener('input', updateTokenCounter);
   document.getElementById('chat-use-rag').addEventListener('change', updateTokenCounter);
-  document.getElementById('chat-use-agent').addEventListener('change', () => { updateTokenCounter(); loadAiCost(); showGraphBox(); });
-  const useGraph = document.getElementById('chat-use-graph');                    // 1.92.1: on, until you untick it
-  useGraph.checked = localStorage.getItem('chat_langgraph') !== '0';
-  useGraph.addEventListener('change', () => localStorage.setItem('chat_langgraph', useGraph.checked ? '1' : '0'));
+  document.getElementById('chat-use-agent').addEventListener('change', () => { updateTokenCounter(); loadAiCost(); });
   loadWaitingChanges();
   document.getElementById('chat-model-b').addEventListener('change', renderCostBar);
   // Initial render

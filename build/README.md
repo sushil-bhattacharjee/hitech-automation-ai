@@ -45,7 +45,8 @@ curl -s http://localhost:7071/api/health
 ```
 build/
 ├── main.py                       # FastAPI app, routes
-├── agent.py                      # ReAct loop orchestrator (NEW in 1.3.0)
+├── agent.py                      # steps, result, progress and Stop of an agent run
+├── agent_graph.py                # the agent: a LangGraph graph
 ├── llm_providers/
 │   ├── base.py                   # ChatProvider interface, ToolDefinition, ToolCall
 │   ├── ollama_provider.py        # local Ollama HTTP API + tool calling
@@ -62,8 +63,8 @@ build/
 ```
 1. User ticks 🤖 Agentic, types: "Why is BGP not coming up on R1?"
 2. Frontend POSTs to /api/chat-agent with messages + device_info + template
-3. main.py builds a DeviceContext and hands off to agent.run_agent()
-4. Loop:
+3. main.py builds a DeviceContext and hands off to agent_graph.run_agent()
+4. The LangGraph graph (agent_graph.py):
    a) provider.chat(messages, tools=[run_show_command, search_corpus, ...])
    b) if response has tool_calls:
         - execute each via tools/executor.py (with safety + timeout)

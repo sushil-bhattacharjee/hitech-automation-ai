@@ -2,7 +2,7 @@
 
 **hiTech Automation AI · v1.48.1 · `build/` internals**
 
-Five Python modules make the AI: one loop (`agent.py`), one provider abstraction (`llm_providers/`), one tool layer (`tools/`), and two RAG halves (`rag_builder.py` offline, `rag_retriever.py` online). `main.py` wires them to the UI. Everything else in `build/` is transport and YANG machinery the tools call into.
+Five Python modules make the AI: one agent (`agent_graph.py`, LangGraph), one provider abstraction (`llm_providers/`), one tool layer (`tools/`), and two RAG halves (`rag_builder.py` offline, `rag_retriever.py` online). `main.py` wires them to the UI. Everything else in `build/` is transport and YANG machinery the tools call into.
 
 ---
 
@@ -17,7 +17,7 @@ flowchart TB
     UI["Web UI · AI Chat<br/>model · Agentic ✓ · RAG ✓"]
     CAGENT["main.py — /api/chat-agent<br/>(+ /api/chat, approve, cancel, audit)"]
     SYS["AGENT_SYSTEM_PROMPT"]
-    LOOP["agent.py — run_agent() ×8<br/>trace · focus nudge · _PausedRuns"]
+    LOOP["agent_graph.py — LangGraph, ×8<br/>trace · focus nudge · saved approvals"]
     BASE["llm_providers/base.py<br/>provider contract"]
     OLL["ollama_provider.py"]
     ANT["anthropic_provider.py"]
@@ -43,7 +43,7 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    LOOP["agent.py loop"]
+    LOOP["agent_graph.py"]
     EXEC["tools/executor.py<br/>dispatch · errors-as-data<br/>APPROVAL_PENDING intercept"]
     NC["netconf_tools.py<br/>6 tools"]
     RC["restconf_tools.py<br/>7 tools"]
@@ -95,16 +95,16 @@ Agentic = the LLM chooses tools, sees results, and iterates. Four pieces, strict
 
 | File | Role |
 |---|---|
-| `build/agent.py` (664 ln) | The ReAct loop. `run_agent()`: system prompt + history → provider → if `tool_calls` come back, execute each, append results, loop (max 8 iterations). Emits an `AgentStep` trace (llm_text / tool_call / tool_result / final) with per-step tokens, cost, timing. Also: cancellation registry (Stop button), `_PausedRuns` snapshot/resume for write approvals, focus-injection nudge that tells small models to stop calling tools and answer, and a per-run NETCONF session pool so one ncclient session serves the whole run. |
+| `build/agent.py` | What a run is made of: `AgentStep`, `AgentResult` (steps, tokens, cost, speed of every model call), the Stop button, and `progress()`: where a run is right now. The plain loop that was here is gone since 1.93.0 |
 | `build/tools/definitions.py` + schemas in `netconf_tools.py`, `restconf_tools.py` | What the agent is allowed to do — 18 `ToolDefinition`s (name + description + JSON schema). The descriptions are treated as first-class API docs: they carry usage order, warnings (unprefixed XPath!), and device_name discipline, because description quality directly sets agent accuracy. |
 | `build/tools/executor.py` (436 ln) | Dispatch: `execute_tool(call, ctx)` routes a `ToolCall` to its handler, returns `(result_text, is_error)`. Errors come back as data so the agent self-corrects instead of crashing. Intercepts `APPROVAL_PENDING` from propose_* tools and pauses the run. |
 | `build/main.py` | Wiring + the brain's constitution: `AGENT_SYSTEM_PROMPT` (tool principles, NETCONF-vs-RESTCONF-vs-CLI transport choice, xpath-vs-subtree filter choice, RAW output markers). Endpoints: `/api/chat-agent`, `/api/agent-cancel`, `/api/agent/approve`, `/api/agent/audit`. |
-| `build/agent_graph.py` | The same agent as a LangGraph graph (1.92.0, tick box 🕸 LangGraph): nodes model, tools, approval, apply, verify. A waiting approval is saved on disk |
+| `build/agent_graph.py` | The agent: a LangGraph graph with the nodes model, tools, approval, apply, verify (8 model calls at most, 3 more after each approval). A waiting approval is saved on disk |
 | `build/tools/verify.py` | Reads the device again after an approved change and compares it with the change, without AI |
 
 ## 03 · How the LLM is connected
 
-One abstraction, two brains. `agent.py` never knows which model it's driving.
+One abstraction, two brains. `agent_graph.py` never knows which model it's driving.
 
 | File | Connection |
 |---|---|
@@ -112,7 +112,7 @@ One abstraction, two brains. `agent.py` never knows which model it's driving.
 | `llm_providers/ollama_provider.py` | Local brain: `POST http://192.168.89.102:11434/api/chat` with tools translated to Ollama's function format. Free (`cost_usd=None`), runtime `num_ctx` control, qwen3-coder:30b / gpt-oss:20b. |
 | `llm_providers/anthropic_provider.py` | Cloud brain: `anthropic.AsyncAnthropic().messages.create()` with tools in Anthropic format; system message split out; token counts → USD cost per step. Optional import — app runs without the SDK. |
 
-Flow of one iteration: `agent.py` → `provider.chat(history, tools)` → response with `tool_calls` → `executor.py` runs them → results appended as `role="tool"` messages → next `provider.chat()`. The model literally converses with the tool results.
+Flow of one iteration: `agent_graph.py` → `provider.chat(history, tools)` → response with `tool_calls` → `executor.py` runs them → results appended as `role="tool"` messages → next `provider.chat()`. The model literally converses with the tool results.
 
 ## 04 · The files and contents that make the RAG
 
@@ -148,7 +148,7 @@ sequenceDiagram
     autonumber
     participant U as You
     participant M as main.py
-    participant A as agent.py
+    participant A as agent_graph.py
     participant P as LLM
     participant X as executor
     participant D as cat8Kv71
@@ -206,15 +206,15 @@ Traced through v1.48.1 with **Agentic ✓ + RAG ✓ + Ollama (qwen3-coder)** for
 
 | # | File :: function | What happens |
 |---|---|---|
-| 10 | `build/main.py → build/agent.py :: run_agent()` | provider, model, history, system_prompt, DeviceContext, iteration cap |
+| 10 | `build/main.py → build/agent_graph.py :: run_agent()` | provider, model, history, system_prompt, DeviceContext, iteration cap |
 | 11 | `build/tools/definitions.py :: all_tool_definitions()` | AGENT_TOOLS + NETCONF + RESTCONF schemas = 18 ToolDefinitions |
-| 12 | `build/agent.py` | history assembled: system (with RAG block) + question — iteration 1 |
+| 12 | `build/agent_graph.py` | history assembled: system (with RAG block) + question — iteration 1 |
 
 **Phase 4 — iteration 1: LLM chooses a tool**
 
 | # | File :: function | What happens |
 |---|---|---|
-| 13 | `build/agent.py → build/llm_providers/ollama_provider.py :: OllamaProvider.chat()` | messages + 18 tool schemas |
+| 13 | `build/agent_graph.py → build/llm_providers/ollama_provider.py :: OllamaProvider.chat()` | messages + 18 tool schemas |
 | 14 | `build/llm_providers/ollama_provider.py` | tools translated to Ollama function format → POST OLLAMA_URL/api/chat → qwen3-coder runs on the W11 host |
 | 15 | `build/llm_providers/base.py` | reply normalized into ChatResponse with ToolCall(name=get_state, arguments={xpath: /ospf-oper-data/ospfv2-instance/...}) |
 
@@ -222,19 +222,19 @@ Traced through v1.48.1 with **Agentic ✓ + RAG ✓ + Ollama (qwen3-coder)** for
 
 | # | File :: function | What happens |
 |---|---|---|
-| 16 | `build/agent.py` | assistant turn + AgentStep(tool_call) recorded — calls executor |
+| 16 | `build/agent_graph.py` | assistant turn + AgentStep(tool_call) recorded — calls executor |
 | 17 | `build/tools/executor.py :: execute_tool(call, ctx)` | looks up get_state in NETCONF_HANDLERS (build/tools/netconf_tools.py), invokes handler with DeviceContext |
 | 18 | `build/tools/netconf_tools.py` | ncclient session from the per-run session pool → NETCONF <get> with XPath filter → cat8Kv71:830 returns XML |
 | 19 | `build/tools/executor.py` | returns (xml_text, is_error=False) — device errors come back AS DATA, never as exceptions |
-| 20 | `build/agent.py` | result appended as role=tool message + AgentStep(tool_result) |
+| 20 | `build/agent_graph.py` | result appended as role=tool message + AgentStep(tool_result) |
 
 **Phase 6 — iteration 2: LLM answers**
 
 | # | File :: function | What happens |
 |---|---|---|
 | 21 | `build/llm_providers/ollama_provider.py :: chat()` | same history PLUS the tool result — the model now sees the XML |
-| 22 | `build/agent.py` | reply has text, no tool_calls — final answer (focus-injection nudge if a small model stalls; hard cap 8 iterations) |
-| 23 | `build/agent.py` | AgentResult: answer, full step trace, token totals, cost_usd=None (Ollama is free) |
+| 22 | `build/agent_graph.py` | reply has text, no tool_calls — final answer (focus-injection nudge if a small model stalls; hard cap 8 iterations) |
+| 23 | `build/agent_graph.py` | AgentResult: answer, full step trace, token totals, cost_usd=None (Ollama is free) |
 
 **Phase 7 — response**
 
@@ -251,7 +251,8 @@ Two structural points the trace exposes: RAG appears once as pipeline (steps 4�
 hitech-automation-ai/
 ├── build/                          # the application
 │   ├── main.py                     # FastAPI app · all endpoints · AGENT_SYSTEM_PROMPT · RAG injection
-│   ├── agent.py                    # ReAct loop: run_agent() · trace · _PausedRuns · cancellation
+│   ├── agent.py                    # steps and result of a run · progress · Stop
+│   ├── agent_graph.py              # the agent: LangGraph graph
 │   ├── rag_builder.py              # RAG offline: chunk + embed + store (CLI)
 │   ├── rag_retriever.py            # RAG online: embed_query() + retrieve()
 │   ├── llm_providers/

@@ -106,7 +106,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.92.2"
+APP_VERSION = "hitech_automation_ai.1.93.0"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -403,7 +403,7 @@ class ChatAgentRequest(BaseModel):
     use_rag: bool = False                 # v1.8.0: auto-prepend top-K corpus chunks
     num_ctx: int = Field(default=0, ge=0, le=131072)  # v1.10.0 (issue-5)
     run_id: Optional[str] = None          # v1.8.0: caller-provided id for cancel/SSE
-    engine: Literal["loop", "graph"] = "loop"   # 1.92.0: "graph" = the LangGraph agent (agent_graph.py)
+    engine: Optional[str] = None          # 1.93.0: not used any more (a page that is still open sends it); LangGraph is the agent
 
 
 class AgentCancelRequest(BaseModel):
@@ -1460,11 +1460,11 @@ async def api_chat_agent(req: ChatAgentRequest):
         req.use_rag, run_id,
     )
 
-    if req.engine == "graph" and not agent_graph.available():
-        raise HTTPException(400, "LangGraph is not installed here: pip install -r requirements-ai.txt, or untick LangGraph.")
-    engine = agent_graph if req.engine == "graph" else agent_mod
+    if not agent_graph.available():
+        raise HTTPException(400, "The agent needs the package langgraph: pip install -r requirements-ai.txt, then start the app again. "
+                                 "Without it, untick Agentic.")
     try:
-        result = await engine.run_agent(
+        result = await agent_graph.run_agent(
             provider=provider,
             model=req.model,
             user_messages=history,
@@ -1473,7 +1473,7 @@ async def api_chat_agent(req: ChatAgentRequest):
             max_iterations=req.max_iterations,
             max_tokens=req.max_tokens,
             external_run_id=run_id,
-            **({"num_ctx": req.num_ctx} if engine is agent_graph else {}),
+            num_ctx=req.num_ctx,
         )
     except ProviderError as e:
         raise HTTPException(e.status_code, str(e))
@@ -1674,10 +1674,7 @@ async def api_agent_approve(req: AgentApproveRequest):
         raise HTTPException(400, "run_id is required")
 
     try:
-        if agent_graph.is_waiting(req.run_id):             # 1.92.0
-            result = await agent_graph.continue_agent(req.run_id, req.approved, req.reason, _provider_again)
-        else:
-            result = await agent_mod.continue_agent(req.run_id, req.approved, req.reason)
+        result = await agent_graph.continue_agent(req.run_id, req.approved, req.reason, _provider_again)
     except ProviderError as e:
         raise HTTPException(e.status_code, str(e))
 
@@ -1690,9 +1687,15 @@ def _provider_again(model: str, num_ctx: int):
     return _resolve_provider(model)
 
 
+@app.get("/api/agent/progress/{run_id}")
+async def api_agent_progress(run_id: str):
+    """1.93.0: where a run is right now: step, model or tool, seconds, tokens so far, tokens/s of the last model call."""
+    return agent_mod.progress(run_id) if agent_mod else {"running": False}
+
+
 @app.get("/api/agent/waiting")
 async def api_agent_waiting():
-    """1.92.0: is the LangGraph agent there, and which of its changes wait for Approve (they survive a restart)."""
+    """1.92.0: is LangGraph installed, and which changes wait for Approve (they survive a restart)."""
     if agent_graph is None:
         return {"graph": False, "waiting": []}
     return {"graph": agent_graph.available(), "waiting": agent_graph.waiting()}

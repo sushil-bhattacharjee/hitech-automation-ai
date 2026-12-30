@@ -1,3 +1,12 @@
+## hitech_automation_ai.1.93.0 — 2026-12-31
+
+- **AI Chat shows what the agent uses, step by step**: tokens in and out, cost and tokens/s of every model call; the total of the question at the end.
+- **While the agent works** you see the step, the tool or "the model is thinking", the seconds, the tokens and the cost so far, and tokens/s.
+- The seconds of a step now count the model's time also when it only called a tool, and never twice.
+- **LangGraph is the only agent.** The tick box 🕸 LangGraph and the older loop are gone (agent.py: 772 -> about 160 lines). A change that waits for
+  Approve from 1.92 can still be approved.
+- New: `GET /api/agent/progress/<run_id>`; `model_calls` in the answer of `/api/chat-agent`.
+
 ## hitech_automation_ai.1.92.2 — 2026-12-30
 
 Tested on a real nx9K73 (NX-OS 10.4) with gpt-oss:20b.
