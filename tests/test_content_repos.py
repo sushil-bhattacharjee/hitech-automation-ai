@@ -435,3 +435,33 @@ def test_a_folder_in_two_of_our_repos_is_no_conflict(gl):
     assert req("CML/labs")["uri"] == "newer"
     edit("CML/labs", uri="mine"); gl.commit("software-ai/cml-api", {"c.json": col("CML", ("labs", "4"))})
     assert tick()["cml-api"]["conflicts"] == 1 and req("CML/labs")["uri"] == "mine"
+
+
+def test_yang_collections_go_into_the_yang_repo(gl):
+    H = "software-ai/yang"; gl.repos[H] = {"files": {}, "sha": ""}
+    gl.user("author"); t = T.load_tree("yang")
+    t["root"]["children"] = [{"type": "folder", "name": "OSPF", "children": [{"type": "folder", "name": "get", "children": [
+        {"type": "request", "name": "ints", "request": {"kind": "yang", "yang": {"tab": "nc", "rpc": "<rpc><password>Zz9!never</password></rpc>"}}}]}]}]
+    T.save_tree(t, "yang"); C.set_repo("yang", "own", "https://gitlab.com/" + H, "", "good")
+    assert C.push("yang", ["Saved OSPF"])["ok"] and "saved/OSPF.json" in gl.repos[H]["files"] and b"Zz9" not in gl.repos[H]["files"]["saved/OSPF.json"]
+    s = C.status("yang")["tops"]; assert [(x["name"], x["count"], x["new"], x["changed"]) for x in s] == [("Saved OSPF", 1, 0, 0)]
+    t = T.load_tree("yang"); t["root"]["children"].append({"type": "request", "name": "loose", "request": {}}); T.save_tree(t, "yang")
+    assert C.status("yang")["loose"] == 1
+    gl.user("student"); assert tick()["yang"]["added"] == 1 and names("yang") == ["OSPF/get/ints"]
+    gl.user("author"); t = T.load_tree("yang"); t["root"]["children"] = []; T.save_tree(t, "yang")
+    assert C.push("yang", [], remove=["Saved OSPF"])["deleted"] == 1
+    gl.user("student"); assert tick()["yang"]["removed"] == 1 and names("yang") == []
+
+
+def test_starter_set_is_not_a_change_of_the_user(gl):
+    st = C._starter("restconf"); path = next(p for p in st if p.startswith("iosxe")); top, *_, leaf = path.split(C.SEP)
+    tree = json.loads((Path(C.__file__).resolve().parents[1] / "starter" / "restconf_tree.json").read_text()); T.save_tree(tree)
+    other = [p for p in st if p != path and p.startswith("iosxe")][0]
+    t = T.load_tree(); C._flat(t)[other]["request"]["mine"] = "1"; T.save_tree(t)
+    mk = lambda ps: json.dumps({"name": "iosxe", "items": [{"name": p.split(C.SEP)[-1], "request": {"kind": "https", "uri": "new"}} for p in ps]})
+    d = json.loads(C.FILE.read_text()) if C.FILE.exists() else {}
+    gl.commit(HUB, {"i.json": mk([path, other])})
+    r = tick()["restconf"]; assert (r["updated"], r["conflicts"]) == (1, 1), r
+    assert C._flat(T.load_tree())[path]["request"]["uri"] == "new" and C._flat(T.load_tree())[other]["request"]["mine"] == "1"
+    d = json.loads(C.FILE.read_text()); d.pop("rules"); C.FILE.write_text(json.dumps(d)); n = gl.archives      # state left by 1.94.0
+    assert C.check()["ok"]; C._HUB["at"] = 0; C.check(); assert gl.archives == n + 1

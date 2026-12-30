@@ -124,6 +124,9 @@ as you type.
 
 Four sub-tabs: **Repo → Explore-YANG → RESTCONF-YANG / NETCONF-YANG**.
 
+**Save your work:** **💾 Save** puts what the open tab holds into a folder of **YANG collections** (left): the RPC with its settings, the ticked
+endpoints, or the module with the search. Click it there to open it again. YANG files and sets are kept by themselves.
+
 ### 6a. Repo — get the models onto disk
 
 **Example — pull every schema from the device**
@@ -464,5 +467,5 @@ and asks: pull then push, only pull, or cancel. If the same thing was changed in
 versions** or **Keep mine**.
 
 **Files in a repo:** saved requests: one JSON file per top folder (RESTCONF: a Postman v2.1 collection, so Postman and Bruno read it too).
-Ansible and Terraform: one top folder per project. YANG: `models/<repository>/*.yang`, `sets/`, and the saved requests of RESTCONF-YANG and
-NETCONF-YANG (Explore-YANG keeps nothing).
+Ansible and Terraform: one top folder per project. YANG: `models/<repository>/*.yang`, `sets/`, `saved/` (your YANG collections), and the lists of
+RESTCONF-YANG and NETCONF-YANG.

@@ -841,6 +841,19 @@ header .app-sep{opacity:.45;font-weight:400}
       <div class="rc-coll-body" style="flex:1; overflow:auto; padding:4px 6px;"><div id="rc-tree-python"></div></div>
       <div class="rc-coll-msg" id="rc-msg-python" style="padding:4px 10px; font-size:10px; color:#64748b;">right-click · drag to move</div>
     </div>
+    <div class="rc-coll-section" id="rc-coll-yang" data-scope="yang" style="display:none; flex-direction:column; flex:1; min-height:80px;">
+      <div class="v18-nav-group" style="display:flex; align-items:center; justify-content:space-between; padding-right:8px;">
+        <span>YANG COLLECTIONS</span>
+        <span class="rc-coll-toggle" data-scope="yang" title="Hide / show" style="cursor:pointer; color:#64748b;">▾</span>
+      </div>
+      <div class="rc-coll-controls" style="display:flex; gap:4px; flex-wrap:wrap; padding:2px 10px 6px;">
+        <button class="small rc-nf" data-scope="yang">+ Folder</button>
+        <button class="small rc-sv" data-scope="yang" style="background:#2563eb;color:#fff;border-color:#2563eb;" title="Save the open tab into a folder: NETCONF-YANG = the RPC, RESTCONF-YANG = the checked endpoints, Explore-YANG = the module and the search">💾 Save →</button>
+        <button class="small" type="button" onclick="HiContent.open('yang')" title="The hiTech007 content (new things arrive by themselves), and your own GitLab or GitHub repo">⎇ Git</button>
+      </div>
+      <div class="rc-coll-body" style="flex:1; overflow:auto; padding:4px 6px;"><div id="rc-tree-yang"></div></div>
+      <div class="rc-coll-msg" id="rc-msg-yang" style="padding:4px 10px; font-size:10px; color:#64748b;">right-click · drag to move</div>
+    </div>
   </div>
   <div class="v18-nav-footer">
     <span id="v18-version-badge" title="Software-Automation-AI version">{{ app_version | replace('hitech_automation_ai.', 'v') }}</span>
@@ -2491,6 +2504,7 @@ out-octets = state/counters/out-octets</textarea>
           </select>
         </div>
         <button id="yang-load-btn" class="small" style="background:#2563eb; color:#fff; border-color:#2563eb;">Load module → tree</button>
+        <button class="small yang-save" style="background:#2563eb; color:#fff; border-color:#2563eb;" title="Save this module and the search into a folder (YANG collections, left)">💾 Save</button>
         <button id="yang-legend-btn" class="small" style="background:#0ea5e9; color:#fff; border-color:#0ea5e9;" title="Tree icon legend">ⓘ Icon legend</button>
         <button id="yang-build-edit" class="small" style="background:#15803d; color:#fff; border-color:#15803d;" title="Collect every value you filled in the tree into one NETCONF edit-config (YANG Suite RPC builder)">🛠 Build edit-config from values</button>
         <button id="yang-build-get" class="small" title="Build a get filter from the filled/checked nodes">Build get filter</button>
@@ -2558,6 +2572,7 @@ out-octets = state/counters/out-octets</textarea>
             <select id="yang-rc-dev" style="min-width:160px; font-size:13px; padding:6px;"></select>
           </div>
           <button id="yang-rc-refresh" class="small">↻ Refresh list</button>
+          <button class="small yang-save" style="background:#2563eb; color:#fff; border-color:#2563eb;" title="Save the checked endpoints into a folder (YANG collections, left)">💾 Save checked</button>
           <button id="yang-rc-delsel" class="small" style="background:#dc2626; color:#fff; border-color:#dc2626;">Delete checked</button>
           <button id="yang-rc-exp-curl" class="small" title="The checked endpoints as one curl script (device address and login from the inventory)">⤓ Export checked → curl</button>
           <button id="yang-rc-exp-py" class="small" title="The checked endpoints as one Python (requests) script (device address and login from the inventory)" style="background:#3776ab; color:#fff; border-color:#3776ab;">🐍 Export checked → Python</button>
@@ -2647,6 +2662,7 @@ out-octets = state/counters/out-octets</textarea>
           </div>
           <button id="yang-nc2-build" class="small" style="background:#0e7c9e; color:#fff; border-color:#0e7c9e;">&lt;/&gt; Build RPC</button>
           <button id="yang-nc2-run" class="small" style="background:#15803d; color:#fff; border-color:#15803d;">▶ Run RPC</button>
+          <button class="small yang-save" style="background:#2563eb; color:#fff; border-color:#2563eb;" title="Save this RPC with its settings into a folder (YANG collections, left)">💾 Save</button>
           <button id="yang-nc2-clear" class="small" style="background:#dc2626; color:#fff; border-color:#dc2626;">⃠ Clear RPC</button>
           <button id="yang-nc2-export-py" class="small" style="background:#3776ab; color:#fff; border-color:#3776ab;"
                   title="Generate a runnable ncclient script from the RPC above">🐍 Export → Python</button>
@@ -7007,7 +7023,7 @@ function makeTreeCtrl(cfg) {
   async function saveCurrentInto(parentId) {
     const dflt = cfg.defaultName ? cfg.defaultName() : 'Request';
     const nm = prompt('Save current ' + cfg.scope + ' request as:', dflt); if (!nm || !nm.trim()) return;
-    const payload = cfg.buildPayload(nm.trim());
+    const payload = cfg.buildPayload(nm.trim()); if (!payload) return;
     if (applyResult(await call(api + '/add-request', { parent_id: parentId, name: nm.trim(), request: payload }))) {
       state.open[parentId] = true; setMsg('Saved: ' + nm.trim());
     }
@@ -7276,6 +7292,11 @@ RC_CTRLS.xpath = makeTreeCtrl({ scope:'xpath', hostId:'rc-tree-xpath', msgId:'rc
   buildPayload: xpBuildPayload, openNode: xpOpen, badge: xpBadge, defaultName: () => 'xpath-query' });
 RC_CTRLS.python = makeTreeCtrl({ scope:'python', hostId:'rc-tree-python', msgId:'rc-msg-python',
   buildPayload: pyBuildPayload, openNode: pyOpen, badge: pyBadge, defaultName: () => 'py-project' });
+RC_CTRLS.yang = makeTreeCtrl({ scope:'yang', hostId:'rc-tree-yang', msgId:'rc-msg-yang',      // 1.94.0; yangCapture / yangOpenSaved: YANG Explorer
+  buildPayload: (name) => { const y = yangCapture(); return y && { name, kind: 'yang', yang: y }; },
+  openNode: (node, ctrl) => { if (node && node.type === 'request') yangOpenSaved((node.request || {}).yang || {}, node.name, ctrl); },
+  badge: (node) => ({ nc: { text:'NC', color:'#0e7c9e' }, rc: { text:'RC', color:'#15803d' } })[((node.request || {}).yang || {}).tab] || { text:'TREE', color:'#7c3aed' },
+  defaultName: () => yangCaptureName() });
 
 /* 1.67.0: export saved RESTCONF requests as a Postman Collection v2.1 .json (Bruno imports the same file:
    Import collection -> Postman collection). One request, a folder, or the whole tree. Secrets are not written:
@@ -7634,6 +7655,7 @@ function initV18RcPanel() {
       const sc = b.dataset.scope;
       if (sc === 'restconf') { rcSaveRequest(false); return; }   // restconf has in-place semantics
       const c = RC_CTRLS[sc]; if (!c) return;
+      if (sc === 'yang' && !yangCapture()) return;                 // it says why
       rcSaveModal(sc, {
         title: 'Save ' + sc + ' request',
         defaultName: RC_CTRLS_DEFAULTNAME(sc),
@@ -7655,9 +7677,11 @@ function initV18RcPanel() {
 }
 // helpers so the generic Save buttons can reach per-scope payload builders/default names
 function RC_CTRLS_BUILD(scope, name) {
-  return ({ netconf: ncBuildPayload, cli: cliBuildPayload, xpath: xpBuildPayload, python: pyBuildPayload })[scope](name);
+  return ({ netconf: ncBuildPayload, cli: cliBuildPayload, xpath: xpBuildPayload, python: pyBuildPayload,
+    yang: (n) => { const y = yangCapture(); return y && { name: n, kind: 'yang', yang: y }; } })[scope](name);
 }
 function RC_CTRLS_DEFAULTNAME(scope) {
+  if (scope === 'yang') return yangCaptureName();
   return ({ netconf:'netconf-request', cli:'cli-request', xpath:'xpath-query', python:'py-project' })[scope] || (scope + '-request');
 }
 // kept for any legacy caller; tree clicks use rcTreeOpenRequest directly
@@ -9801,6 +9825,74 @@ function initV18Yang() {
   document.getElementById('yang-mod-filter').addEventListener('input', renderModuleList);
   modSel.addEventListener('dblclick', () => document.getElementById('yang-load-btn').click());  // v1.32.0
   setTimeout(() => { try { loadSets(); } catch (e) {} }, 400);  // v1.33.0: populate sets on startup
+  // 1.94.0: YANG collections (left): what the open tab holds, and back
+  const yv = (id) => (document.getElementById(id) || {}).value || '';
+  const yTab = () => (document.querySelector('.yang-main-tab[data-ytab].active') || { dataset: {} }).dataset.ytab;
+  const yChecked = () => [...document.querySelectorAll('#yang-rc-list .yang-api-item')].filter(i => i.querySelector('.yang-api-chk').checked).map(i => ({
+    method: i.dataset.method, uri: i.querySelector('.yang-api-uri').value, payload: (i.querySelector('.yang-api-payload') || {}).value || null }));
+  window.yangCapture = () => {
+    const tab = yTab(), view = { depth: yv('yang-depth-sel'), search: yv('yang-tree-search').trim(), exact: document.getElementById('yang-search-exact').checked };
+    if (tab === 'nc') {
+      if (!yv('yang-nc2-rpc').trim()) { alert('Nothing to save yet: click Build RPC first (or type an RPC).'); return null; }
+      return { tab, set: yv('yang-nc2-set'), module: yv('yang-nc2-module'), ...view, op: yv('yang-nc2-op'), filter: yv('yang-nc2-filter'),
+               pfxmode: yv('yang-nc2-pfxmode'), join: yv('yang-nc2-join'), target: yv('yang-nc2-target'), rpc: yv('yang-nc2-rpc') };
+    }
+    if (tab === 'rc') {
+      const items = yChecked(); if (!items.length) { alert('Tick the endpoints you want to save first.'); return null; }
+      return { tab, format: yv('yang-rc-format'), items };
+    }
+    if (tab === 'explore') {
+      if (!yv('yang-x-module')) { alert('Choose a YANG set and a module first.'); return null; }
+      return { tab, set: yv('yang-x-set'), module: yv('yang-x-module'), ...view };
+    }
+    alert('The YANG files and the sets of this tab are saved by themselves.\nSave works on Explore-YANG, RESTCONF-YANG and NETCONF-YANG.'); return null;
+  };
+  window.yangCaptureName = () => {
+    const tab = yTab(), end = (p) => (String(p || '').replace(/\[[^\]]*\]|=[^\/]*/g, '').split('/').filter(Boolean).pop() || '').replace(/^[\w.-]+:/, '');
+    if (tab === 'nc') { const m = yv('yang-nc2-rpc').match(/select=(["'])(.*?)\1/); return (yv('yang-nc2-op') + ' ' + (m ? end(m[2]) : yv('yang-nc2-module').split('@')[0].replace(/\.yang$/, ''))).trim(); }
+    if (tab === 'rc') { const i = yChecked(); return i.length ? i[0].method + ' ' + end(i[0].uri) + (i.length > 1 ? ' + ' + (i.length - 1) : '') : 'endpoints'; }
+    return yv('yang-x-module').split('@')[0].replace(/\.yang$/, '') + (yv('yang-tree-search').trim() ? ' ' + yv('yang-tree-search').trim() : '');
+  };
+  window.yangOpenSaved = async (y, name, ctrl) => {
+    if (y.tab === 'nc' && yv('yang-nc2-rpc').trim() && yv('yang-nc2-rpc') !== y.rpc && !confirm('Replace the RPC in the editor?')) return;
+    yangRestored = true;                                       // the last page state does not come over it
+    const tab = document.querySelector('.yang-main-tab[data-ytab="' + y.tab + '"]'); if (!tab) return;
+    tab.click();
+    const pick = async (id, value) => {                        // the lists are filled a moment after the tab opens
+      const sel = document.getElementById(id);
+      for (let i = 0; i < 40 && value; i++) { if ([...sel.options].some(o => o.value === value)) { sel.value = value; sel.dispatchEvent(new Event('change')); return true; } await new Promise(r => setTimeout(r, 100)); }
+      return false;
+    };
+    const set = (id, v) => { const e = document.getElementById(id); if (v) { e.value = v; e.dispatchEvent(new Event('change')); } };
+    if (y.tab === 'rc') {
+      const have = (await api('/api/yang/apis')).apis || [], same = (a, i) => a.kind === 'restconf' && a.method === i.method && a.uri === i.uri && (a.payload || '') === (i.payload || '');
+      const add = (y.items || []).filter(i => !have.some(a => same(a, i)));
+      if (add.length) await api('/api/yang/apis/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: add.map(i => ({ kind: 'restconf', note: name || '', ...i })) }) });
+      set('yang-rc-format', y.format); document.getElementById('yang-rc-search').value = '';
+      await renderApiList('rc');
+      let first = null;
+      document.querySelectorAll('#yang-rc-list .yang-api-item').forEach(el => {
+        const on = (y.items || []).some(i => i.method === el.dataset.method && i.uri === el.querySelector('.yang-api-uri').value && (i.payload || '') === ((el.querySelector('.yang-api-payload') || {}).value || ''));
+        el.querySelector('.yang-api-chk').checked = on; if (on && !first) first = el; });
+      if (first) first.scrollIntoView({ block: 'center' });
+      return ctrl.setMsg('Opened: ' + name + ' (ticked in the list)');
+    }
+    const ids = y.tab === 'nc' ? ['yang-nc2-set', 'yang-nc2-module'] : ['yang-x-set', 'yang-x-module'];
+    if (y.tab === 'nc') {
+      set('yang-nc2-op', y.op); set('yang-nc2-filter', y.filter); set('yang-nc2-pfxmode', y.pfxmode); set('yang-nc2-join', y.join); set('yang-nc2-target', y.target);
+      document.getElementById('yang-nc2-rpc').value = y.rpc || ''; ncStatus('Opened: ' + name + '. Review it, then ▶ Run RPC');
+    }
+    const mf = document.getElementById(y.tab === 'nc' ? 'yang-nc2-modfilter' : 'yang-x-module-filter'); if (mf.value) { mf.value = ''; mf.dispatchEvent(new Event('input')); }
+    if (!await pick(ids[0], y.set)) return ctrl.setMsg('Opened: ' + name + (y.set ? '. The YANG set ' + y.set + ' is not here' : ''));
+    const mod = await pick(ids[1], y.module);
+    ctrl.setMsg('Opened: ' + name);
+    if (y.tab === 'explore' && mod) {
+      if (y.depth) document.getElementById('yang-depth-sel').value = y.depth;
+      if (await loadModuleTree(y.set, y.module, null) && y.search) {
+        document.getElementById('yang-search-exact').checked = !!y.exact; document.getElementById('yang-tree-search').value = y.search; runTreeSearch(); }
+    }
+  };
+  document.querySelectorAll('.yang-save').forEach(b => b.addEventListener('click', () => document.querySelector('.rc-sv[data-scope="yang"]').click()));
   window.yangReload = async () => {                              // 1.94.0: after a pull (hitech-content.js)
     await loadRepos(currentRepo()); await loadSets(currentSet()); renderApiList('rc'); renderApiList('nc');
   };

@@ -75,6 +75,11 @@ def _load() -> dict:
         d = {}
     for k in ("mode", "own", "tokens", "known", "commit", "conflicts", "skipped", "last"):
         d.setdefault(k, {})
+    if d.get("rules") != 2:                                  # 1.95.0: conflicts of 1.94.0 are looked at once more (starter set)
+        for kind, by in d["conflicts"].items():
+            for rid in [r for r, c in by.items() if c]:
+                d["commit"].get(kind, {}).pop(rid, None)
+        d["rules"] = 2
     if OLD.exists():                                         # once: the repo of the old ⎇ Git window
         try:
             o = json.loads(OLD.read_text(encoding="utf-8"))
@@ -254,7 +259,7 @@ def _own_secrets() -> tuple:
                 walk(x)
     for name in _store.list_environments():
         walk(_store.get_environment(name).get("vars") or {})
-    for scope in set(TREES.values()):
+    for scope in {*TREES.values(), "yang"}:
         walk(_tree.load_tree(scope))
     try:
         import yaml
@@ -418,7 +423,7 @@ def _dump(o) -> bytes:
 
 def _build_tree_files(kind: str, tops: list, collections: dict, envs: bool, have: dict) -> dict:
     """The files of the ticked top folders. have: {file: top folder} already in the repo (their names are kept)."""
-    scope = TREES[kind]
+    scope = TREES.get(kind, kind)
     root = _tree.load_tree(scope)["root"]
     cols = {str((c.get("info") or {}).get("name") or ""): c for c in (collections or {}).values() if isinstance(c, dict)}
     out = {}
@@ -473,7 +478,7 @@ class _TreeSide:
     """Saved requests of one page."""
 
     def __init__(self, kind: str):
-        self.kind, self.scope = kind, TREES[kind]
+        self.kind, self.scope = kind, TREES.get(kind, kind)
         self.tree = _tree.load_tree(self.scope)
         self.nodes = _flat(self.tree)
         self.have = {p: _h(n.get("request") or {}) for p, n in self.nodes.items()}
@@ -625,7 +630,7 @@ def _merge(d: dict, kind: str, link: dict, commit: str, files: dict, take=(), re
             if k2 != kind and scope == TREES[kind]:
                 others.update(d["known"].get(k2) or {})
     is_own = rid == _pr._rid(d["own"].get(kind) or hub(kind)) and rid != _pr._rid(hub(kind))
-    take, now = set(take or ()), {}
+    take, now, given = set(take or ()), {}, _starter(kind)
     out = {"added": [], "updated": [], "removed": [], "kept": [], "conflicts": [], "deleted": [], "skipped": []}
     if kind in PROJECTS:                                     # a project of the user that only has the same name
         for proj in sorted({_top(kind, p) for p in up}):
@@ -652,7 +657,7 @@ def _merge(d: dict, kind: str, link: dict, commit: str, files: dict, take=(), re
                 out["kept"].append(p)
         elif side.same(p) and not wanted:
             now[p] = [u, mine]
-        elif wanted or (k and mine == k[1]) or any((o.get(p) or [0, 0])[1] == mine for r, o in others.items()
+        elif wanted or (k and mine == k[1]) or mine in given.get(p, ()) or any((o.get(p) or [0, 0])[1] == mine for r, o in others.items()
                                                                 if is_own or r.startswith(f"gitlab.com/{GROUP}/")):
             now[p] = [u, side.put(p)]
             out["updated"].append(p)
@@ -677,6 +682,26 @@ def _merge(d: dict, kind: str, link: dict, commit: str, files: dict, take=(), re
     d["commit"].setdefault(kind, {})[rid] = commit
     d["conflicts"].setdefault(kind, {})[rid] = out["conflicts"]
     d["skipped"].setdefault(kind, {})[rid] = out["skipped"]
+    return out
+
+
+def _starter(kind: str) -> dict:
+    """{path: hashes} of what the starter set gave this user: such a request or file is not a change of theirs."""
+    out: dict = {}
+    for base in (Path(__file__).resolve().parent.parent / "starter", STATE_DIR / ".template-base"):
+        try:
+            if kind in PROJECTS:
+                d = base / kind / "projects"
+                found = {f.relative_to(d).as_posix(): blob(f.read_bytes()) for f in d.rglob("*") if f.is_file()} if d.is_dir() else {}
+            elif kind in TREES:
+                t = json.loads((base / f"{TREES[kind]}_tree.json").read_text(encoding="utf-8"))
+                found = {p: _h(n.get("request") or {}) for p, n in _flat(t).items()}
+            else:
+                found = {}
+        except (OSError, ValueError, KeyError):
+            continue
+        for p, h in found.items():
+            out.setdefault(p, set()).add(h)
     return out
 
 
@@ -816,6 +841,8 @@ def status(kind: str) -> dict:
                     "site": "GitLab" if own["host"] == "gitlab.com" else "GitHub", "is_hub": rid == _pr._rid(h),
                     "commit": (d["commit"].get(kind, {}).get(rid) or "")[:8], "has_token": bool(d["tokens"].get(rid))},
                 "tops": sorted(tops.values(), key=lambda t: t["name"].lower()),
+                "loose": sum(1 for c in _tree.load_tree(TREES.get(kind, kind))["root"].get("children") or [] if c.get("type") == "request")
+                if kind in TREES or kind == "yang" else 0,
                 "conflicts": [_show(p) for p in conf], "conflict_paths": conf, "deleted_here": gone,
                 "skipped": sorted({s for r in src for s in d["skipped"].get(kind, {}).get(r) or []}),
                 "last": d["last"].get(kind) or {}}
@@ -984,7 +1011,8 @@ def push(kind: str, tops: list, remove: list | None = None, message: str = "", c
             old = [f for f, t in where.items() if (t in tops or t in remove) and f not in mine]
         elif kind == "yang":
             mine = side.files(tops)
-            old = [f for f in files if f not in mine and side.top_of(f) in tops + remove]
+            where = side.parts(files)
+            old = [f for f in files if f not in mine and where.get(f) in tops + remove]
         else:
             for t in tops:
                 _pr._not_busy(kind, t)

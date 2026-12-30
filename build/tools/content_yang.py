@@ -1,10 +1,11 @@
 """1.94.0: the YANG page as one content repo (used by content_repos.py). All four tabs in it:
 
     Repo                          models/<repository>/<module>.yang   and   sets/<set>.json
-    Explore-YANG                  keeps nothing
+    YANG collections (left)       saved/<top folder>.json   (what 💾 Save keeps: an RPC, endpoints, a module)
     RESTCONF-YANG, NETCONF-YANG   restconf-yang.json, netconf-yang.json   (their saved requests)
 
-Paths used for the merge: 'Repo <repository>/<file>.yang', 'YANG sets/<set>', 'RESTCONF-YANG/<method> <uri>', 'NETCONF-YANG/…'."""
+Paths used for the merge: 'Repo <repository>/<file>.yang', 'YANG sets/<set>', 'RESTCONF-YANG/<method> <uri>', 'NETCONF-YANG/…',
+'Saved <top folder>/<path in it>'."""
 from __future__ import annotations
 
 import json
@@ -16,7 +17,15 @@ from tools import content_repos as _c
 from tools import yang_store as _yang
 from tools.project_repo import RepoError, blob
 
-MODELS, SETS, APIS = "Repo ", "YANG sets", {"restconf": "RESTCONF-YANG", "netconf": "NETCONF-YANG"}
+MODELS, SAVED, SETS, APIS = "Repo ", "Saved ", "YANG sets", {"restconf": "RESTCONF-YANG", "netconf": "NETCONF-YANG"}
+
+
+def _yp(p: str) -> str:                                     # path in the saved tree <-> path here
+    return SAVED + p.replace(_c.SEP, "/", 1)
+
+
+def _tp(p: str) -> str:
+    return p[len(SAVED):].replace("/", _c.SEP, 1)
 
 
 def _bare(a: dict) -> dict:
@@ -75,10 +84,12 @@ class YangSide:
         self.have = {f"{MODELS}{r}/{f}": h for r, m in _hashes().items() for f, h in m.items()}
         self.have.update({f"{SETS}/{n}": _c._h(v) for n, v in self.sets.items()})
         self.have.update({p: _c._h(_bare(a)) for p, a in self.rec.items()})
+        self.tree = _c._TreeSide("yang")
+        self.have.update({_yp(p): h for p, h in self.tree.have.items()})
         self.write, self.gone, self.other = {}, [], False
 
     def upstream(self, files: dict) -> dict:
-        self.up, u = {}, {}
+        self.up, u = {}, {_yp(p): h for p, h in self.tree.upstream({k: v for k, v in files.items() if k.startswith("saved/")}).items()}
         for rel, b in files.items():
             seg = rel.split("/")
             if len(seg) == 3 and seg[0] == "models" and rel.endswith(".yang") and all(x == _yang._safe(x) for x in seg[1:]):
@@ -100,12 +111,17 @@ class YangSide:
         return u
 
     def same(self, p: str) -> bool:
+        if p.startswith(SAVED):
+            return self.tree.same(_tp(p))
         x = self.up[p]
         if p in self.rec:
             return _c._norm(_bare(self.rec[p])) == _c._norm(x)
         return self.have.get(p) == (blob(x) if isinstance(x, bytes) else _c._h(x))
 
     def put(self, p: str) -> str:
+        if p.startswith(SAVED):
+            self.have[p] = self.tree.put(_tp(p))
+            return self.have[p]
         top, _, name = p.partition("/")
         x = self.up[p]
         if isinstance(x, bytes):
@@ -129,7 +145,9 @@ class YangSide:
     def drop(self, p: str) -> None:
         top, _, name = p.partition("/")
         self.have.pop(p, None)
-        if p in self.rec:
+        if p.startswith(SAVED):
+            self.tree.drop(_tp(p))
+        elif p in self.rec:
             a = self.rec.pop(p)
             self.apis = [i for i in self.apis if i is not a]
             self.other = True
@@ -168,17 +186,18 @@ class YangSide:
                 r = _yang.add_modules_bulk(name, [(f, b.decode("utf-8")) for f, b in sorted(new.items())])
                 if r["failed"]:
                     raise RepoError("YANG models not copied: " + str(r["failed"][0].get("error")))
+        self.tree.finish()
         if self.other:
             _yang._write_sets(self.sets)
             _yang._write_apis(self.apis)
 
     def tops(self) -> list:
-        return [MODELS + r["name"] for r in _yang.list_repos()] + ([SETS] if self.sets else []) + \
+        return [SAVED + t for t in self.tree.tops()] + [MODELS + r["name"] for r in _yang.list_repos()] + ([SETS] if self.sets else []) + \
             [t for k, t in APIS.items() if any(a.get("kind") == k for a in self.apis)]
 
     def files(self, tops: list) -> dict:
         """What a push of the ticked parts writes."""
-        out = {}
+        out = {"saved/" + f: b for f, b in _c._build_tree_files("yang", [t[len(SAVED):] for t in tops if t.startswith(SAVED)], {}, False, {}).items()}
         for t in tops:
             if t.startswith(MODELS):
                 r = t[len(MODELS):]
@@ -193,11 +212,15 @@ class YangSide:
         return out
 
     @staticmethod
-    def top_of(rel: str) -> str:
-        """The part a file of the repo belongs to."""
-        seg = rel.split("/")
-        if seg[0] == "models" and len(seg) == 3:
-            return MODELS + seg[1]
-        if seg[0] == "sets" and len(seg) == 2:
-            return SETS
-        return APIS.get(rel[:-len("-yang.json")], "") if rel.endswith("-yang.json") else ""
+    def parts(files: dict) -> dict:
+        """{file of the repo: the part it belongs to}"""
+        out = {f: SAVED + t for f, t in _c.parse_files({k: v for k, v in files.items() if k.startswith("saved/")})[2].items()}
+        for rel in files:
+            seg = rel.split("/")
+            if seg[0] == "models" and len(seg) == 3:
+                out[rel] = MODELS + seg[1]
+            elif seg[0] == "sets" and len(seg) == 2:
+                out[rel] = SETS
+            elif rel.endswith("-yang.json") and rel[:-len("-yang.json")] in APIS:
+                out[rel] = APIS[rel[:-len("-yang.json")]]
+        return out

@@ -31,7 +31,7 @@ BASE_DIR = STATE_DIR
 TREE_PATH = BASE_DIR / "restconf_tree.json"   # legacy/back-compat (restconf)
 
 # v1.21.0: per-transport collection trees. Each scope is a separate JSON file.
-SCOPES = ("restconf", "netconf", "cli", "xpath", "python")
+SCOPES = ("restconf", "netconf", "cli", "xpath", "python", "yang")
 
 def _tree_path(scope: str) -> Path:
     if scope not in SCOPES:

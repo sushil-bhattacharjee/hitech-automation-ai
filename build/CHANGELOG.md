@@ -1,3 +1,10 @@
+## hitech_automation_ai.1.95.0 — 2026-12-31
+
+- **YANG collections** (left, new): folders and **💾 Save** like on the other pages. NETCONF-YANG keeps the RPC with its settings, RESTCONF-YANG the
+  ticked endpoints, Explore-YANG the module and the search. One click opens it again.
+- They go into the `yang` content repo (`saved/`). ⎇ Git tells when a saved item is in no folder: such an item is not pushed.
+- **Fixed:** a new user saw "you changed it too" for requests that only came from an older starter set. They now take the new version by themselves.
+
 ## hitech_automation_ai.1.94.0 — 2026-12-31
 
 **The hiTech007 content arrives by itself.** Saved requests and projects come from the public GitLab group `software-ai`, one repo per kind:
@@ -11,7 +18,7 @@
   Python code or a project file stops the push until you say yes.
 - **The same repo in several places** (home, laptop, website): **⤓ Pull** is beside ⤒ Push. When the repo has something newer, Push asks first:
   pull then push, only pull, or cancel. A thing changed in both places stops the push until you choose which version to keep.
-- **YANG is one repo for its four tabs**: the YANG files, the sets, and the saved requests of RESTCONF-YANG and NETCONF-YANG.
+- **YANG is one repo for its four tabs**: the YANG files, the sets, your collections, and the lists of RESTCONF-YANG and NETCONF-YANG.
 - One repo per project (1.83.0) is still there: ⎇ Git → One repo per project.
 - The GitHub repo of the old RESTCONF ⎇ Git window moves over by itself; `tools/git_sync.py` and `/api/git-*` are gone.
 

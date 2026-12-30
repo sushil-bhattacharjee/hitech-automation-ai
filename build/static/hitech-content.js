@@ -30,7 +30,7 @@ window.HiContent = (function () {
     if (SCOPE[kind]) {
       const c = (typeof RC_CTRLS !== 'undefined') && RC_CTRLS[SCOPE[kind]]; if (c) await c.reload();
       if (SCOPE[kind] === 'restconf' && typeof rcLoadEnvs === 'function') rcLoadEnvs();
-    } else if (kind === 'yang') { if (window.yangReload) await window.yangReload(); }
+    } else if (kind === 'yang') { if (window.yangReload) await window.yangReload(); await RC_CTRLS.yang.reload(); }
     else if (apps[kind]) await apps[kind].refresh();
   }
 
@@ -136,6 +136,7 @@ window.HiContent = (function () {
       const what = (t) => { const w = [t.new && t.new + ' new', t.changed && t.changed + ' changed', t.deleted && t.deleted + ' deleted'].filter(Boolean).join(', '); return !t.count ? 'deleted here: tick to delete it in the repo too' : t.in_repo ? (w || 'no changes') : 'not in the repo yet'; };
       d.innerHTML = '<b>Pull and push: my repo</b>' + (s.own.is_hub ? '<div class="hr-w">This is the hiTech007 repo: everybody gets what you push, within about 5 minutes.</div>' : '') +
         (s.tops.length ? '<div class="hc-t">' + s.tops.map((t, i) => '<label><input type="checkbox" data-i="' + i + '"' + (t.count && (t.in_repo || (first && !s.own.is_hub)) ? ' checked' : '') + '><b>' + esc(t.name) + '</b><span>' + what(t) + '</span></label>').join('') + '</div>' : '<div class="hr-n">Nothing here yet.</div>') +
+        (s.loose ? '<div class="hr-w">' + s.loose + ' saved ' + (s.loose > 1 ? 'items are' : 'item is') + ' not in a folder, so ' + (s.loose > 1 ? 'they are' : 'it is') + ' not pushed. Drag ' + (s.loose > 1 ? 'them' : 'it') + ' into a folder on the left first.</div>' : '') +
         (SCOPE[kind] === 'restconf' ? '<div class="hc-t"><label><input type="checkbox" class="env"><span>also my environments (addresses are pushed, passwords and tokens are not)</span></label></div>' : '') +
         '<label>What did you change? (commit message)<input class="msg" placeholder="optional"></label><div class="hr-b"><button type="button" class="ck" title="Get what is new in the repo, for example what you pushed from another computer">⤓ Pull</button><button type="button" class="p go">⤒ Push</button><span class="hr-n" style="margin:0">' +
         (s.own.has_token ? (s.tree ? 'Passwords and tokens in requests become {{password}} and {{token}}.' : '') : 'Open “My repo” above and add your token to push.') + '</span></div><div class="sec"></div>';
