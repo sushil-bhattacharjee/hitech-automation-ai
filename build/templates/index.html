@@ -685,23 +685,6 @@ body.yt-edit #yang-nc2-treehost .yt-val select.yt-op { display:inline-block; }  
 .xt-rep-5 { border-left-color:#fb923c; background:rgba(251,146,60,.05); }
 .xt-rep > .xt-row { font-weight:600; }
 .xt-row:hover .xt-copy { opacity:1; }
-/* v1.45.0: collapsible sections */
-.ysec { border:1px solid #e2e8f0; border-radius:8px; margin-bottom:10px; background:#fff; }
-.ysec-hd { display:flex; align-items:center; gap:8px; padding:6px 10px; cursor:pointer;
-           background:#f8fafc; border-radius:8px 8px 0 0; user-select:none; font-weight:600;
-           color:#334155; font-size:13px; }
-.ysec-hd:hover { background:#f1f5f9; }
-.ysec-hd .ysec-caret { color:#64748b; width:12px; display:inline-block; }
-.ysec-bd { padding:10px; }
-.ysec.collapsed .ysec-bd { display:none; }
-.ysec.collapsed .ysec-hd { border-radius:8px; }
-/* Node-detail collapses to a thin vertical strip on the right */
-#yang-detail-pane.detail-collapsed { width:34px !important; min-width:34px !important; }
-#yang-detail-pane.detail-collapsed > *:not(#yang-detail-toggle) { display:none; }
-#yang-detail-toggle { cursor:pointer; background:#f1f5f9; border:1px solid #e2e8f0;
-  border-radius:6px; padding:6px 2px; font-size:12px; color:#475569; text-align:center;
-  writing-mode:vertical-rl; user-select:none; }
-#yang-detail-toggle:hover { background:#e2e8f0; }
 /* v1.43.0: every output/edit pane is resizable (drag the corner grabber) */
 .resizable { resize: both; overflow: auto; }
 .resizable-v { resize: vertical; overflow: auto; }
@@ -2338,8 +2321,8 @@ out-octets = state/counters/out-octets</textarea>
         <a href="#" class="yang-main-tab" data-ytab="nc">NETCONF-YANG</a>
         <div style="flex:1;"></div>
         <button class="small" type="button" style="padding:2px 8px; font-size:12px;" onclick="HiContent.open('yang')" title="One repo for all four tabs: YANG files, sets, and the saved requests of RESTCONF-YANG and NETCONF-YANG">⎇ Git</button>
-        <button id="yang-sec-collapse" class="small" style="padding:2px 8px; font-size:12px;" title="Collapse every section">⊟ Collapse all</button>
-        <button id="yang-sec-expand" class="small" style="padding:2px 8px; font-size:12px;" title="Expand every section">⊞ Expand all</button>
+        <button id="yang-sec-collapse" class="small" style="padding:2px 8px; font-size:12px;" title="Fold every box of this tab">⊟ Fold all</button>
+        <button id="yang-sec-expand" class="small" style="padding:2px 8px; font-size:12px;" title="Open every box of this tab">⊞ Open all</button>
       </div>
 
       <div id="yang-tab-repo">
@@ -2515,33 +2498,28 @@ out-octets = state/counters/out-octets</textarea>
         <div id="yang-legend" class="yt-legend"></div>
       </div>
 
-      <!-- v1.41.1: search results list (click a hit to jump; no mass expansion) -->
-      <div id="yang-search-wrap" data-ysec="Search">
-      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
-        <input id="yang-tree-search" placeholder="🔎 find: bgp · //bgp · /native/router/bgp · router/bgp · /native/*/bgp"
+      <!-- 1.96.0: tree | details. One element, moved between Explore-YANG and NETCONF-YANG (mountTree); the boxes and drag bars: hitech-layout.js -->
+      <div id="yang-x-treehost" class="yc-host">
+      <div id="yang-split" class="split-grid yc-grid" data-def="3,2">
+        <div class="yc" id="yang-tree-card">
+          <div class="yc-hd">
+            <input id="yang-tree-search" placeholder="🔎 find: bgp · //bgp · /native/router/bgp · router/bgp · /native/*/bgp"
                title="bgp = name contains · interface giga = every word in the path · bgp* = glob · //bgp = named bgp at any depth · /native/router/bgp = absolute path · /interface/Giga = parts match as contains · * = any text"
-               style="font-size:13px; padding:6px; min-width:320px;">
-        <label style="font-size:12px; color:#475569; white-space:nowrap;" title="Match the node name exactly instead of any substring">
+               class="yc-find">
+            <label style="font-size:12px; color:#475569; white-space:nowrap;" title="Match the node name exactly instead of any substring">
           <input type="checkbox" id="yang-search-exact"> exact</label>
-      </div>
-      <div id="yang-search-results" style="display:none; max-height:180px; overflow:auto; border:1px solid #e2e8f0; border-radius:8px; margin-bottom:8px; background:#fff;"></div>
-      </div>
-
-      <!-- Split: tree | resize handle | detail+generate (v1.37.0) -->
-      <div id="yang-split" style="display:flex; gap:0; align-items:stretch;">
-        <div id="yang-tree" class="resizable" style="flex:1 1 auto; min-width:200px; max-width:100%; min-height:240px; height:480px; overflow:auto; border:1px solid #e2e8f0; border-radius:8px; padding:8px; background:#fafafa; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px;">
+            <span style="flex:1"></span>
+            <button type="button" class="small" id="yang-detail-toggle" title="Show or hide the boxes at the right: Node detail, Generated paths, API operations">◧ Details</button>
+          </div>
+          <div id="yang-search-results" style="display:none;"></div>
+          <div id="yang-tree" >
           <span style="color:#94a3b8;">Upload a .yang file, pick a module, and click “Load module → tree”.</span>
         </div>
-        <div id="yang-split-handle" title="Drag to resize" style="width:8px; margin:0 4px; cursor:col-resize; flex:0 0 auto; border-radius:4px; background:#e2e8f0;"></div>
-        <div id="yang-detail-pane" style="width:420px; min-width:260px; flex:0 0 auto; display:flex; flex-direction:column; gap:10px;">
-          <div style="border:1px solid #e2e8f0; border-radius:8px; padding:10px; background:#fff;">
-            <div style="display:flex; align-items:center; gap:8px; margin:0 0 6px;"><h3 style="font-size:13px; margin:0;">Node detail</h3><button class="small" id="yang-detail-copy" type="button" title="Copy all of Node detail as text">📋 Copy</button></div>
-            <div id="yang-node-detail" style="font-size:12px; color:#475569;">Click a node in the tree to see its properties, RFC reference and generated paths.</div>
-            <div id="yang-rfc"></div>
-          </div>
-          <div style="border:1px solid #e2e8f0; border-radius:8px; padding:10px; background:#fff;">
-            <h3 style="font-size:13px; margin:0 0 6px;">Generated</h3>
-            <label style="font-size:11px; color:#64748b;">RESTCONF path</label>
+        </div>
+        <div class="yc yc-side" id="yang-detail-pane">
+          <div id="yang-detail-box"><button class="small" id="yang-detail-copy" type="button" title="Copy all of Node detail as text">📋 Copy</button><div id="yang-node-detail" style="font-size:12px; color:#475569;">Click a node in the tree to see its properties, RFC reference and generated paths.</div>
+            <div id="yang-rfc"></div></div>
+          <div id="yang-gen-box"><label style="font-size:11px; color:#64748b;">RESTCONF path</label>
             <div style="display:flex; gap:6px; margin-bottom:8px;">
               <input id="yang-gen-restconf" readonly style="flex:1; font-family:ui-monospace,monospace; font-size:12px; padding:6px; background:#f8fafc;">
               <button class="small yang-copy" data-src="yang-gen-restconf">📋</button>
@@ -2556,11 +2534,10 @@ out-octets = state/counters/out-octets</textarea>
               <input id="yang-gen-xpath-px" readonly style="flex:1; font-family:ui-monospace,monospace; font-size:12px; padding:6px; background:#f8fafc;">
               <button class="small yang-copy" data-src="yang-gen-xpath-px">📋</button>
             </div>
-            <div id="yang-warnings" style="margin-top:8px; font-size:11px; color:#b45309;"></div>
-            <!-- v1.34.0: API operations for the selected node -->
-            <div id="yang-apiops" style="margin-top:12px;"></div>
-          </div>
+            <div id="yang-warnings" style="margin-top:8px; font-size:11px; color:#b45309;"></div></div>
+          <div id="yang-ops-box"><div id="yang-apiops"></div></div>
         </div>
+      </div>
       </div>
       </div><!-- /yang-tab-explore -->
 
@@ -2603,7 +2580,7 @@ out-octets = state/counters/out-octets</textarea>
           </div>
           <pre id="yang-rc-export-code" class="resizable" style="margin:0; height:320px; min-height:100px; overflow:auto; background:#0f172a; color:#e2e8f0; font-size:11px; padding:8px; border-radius:4px; white-space:pre;"></pre>
         </div>
-        <div data-ysec="Search endpoints">
+        <div id="yang-rc-ep">
         <div style="display:flex; gap:8px; align-items:center; margin:6px 0 8px;">
           <input id="yang-rc-search" type="search" placeholder="🔍 search your endpoints, e.g. ospf process  ·  GET interface loopback" style="flex:1; max-width:520px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
           <span id="yang-rc-search-count" style="font-size:12px; color:#64748b;"></span>
@@ -2615,9 +2592,9 @@ out-octets = state/counters/out-octets</textarea>
       <!-- v1.34.0: NETCONF-YANG — collected NETCONF operations -->
       <div id="yang-tab-nc" style="display:none;">
         <!-- v1.40.0: live NETCONF RPC builder (YANG Suite parity) -->
-        <div data-ysec="RPC controls" style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; margin-bottom:10px;">
+        <div class="hbar" id="yang-nc2-bar">
           <div>
-            <label style="font-size:12px; display:block; color:#475569;">NETCONF Operation</label>
+            <label style="font-size:12px; display:block; color:#475569;">Operation</label>
             <select id="yang-nc2-op" style="min-width:150px; font-size:13px; padding:6px;">
               <option value="get">get</option>
               <option value="get-config">get-config</option>
@@ -2650,7 +2627,7 @@ out-octets = state/counters/out-octets</textarea>
             </div>
           </div>
           <div>
-            <label style="font-size:12px; display:block; color:#475569;">Datastore (for get-config/edit-config)</label>
+            <label style="font-size:12px; display:block; color:#475569;" title="for get-config and edit-config">Datastore</label>
             <select id="yang-nc2-target" style="min-width:120px; font-size:13px; padding:6px;">
               <option value="running">running</option>
               <option value="candidate">candidate</option>
@@ -2670,7 +2647,7 @@ out-octets = state/counters/out-octets</textarea>
         </div>
 
         <!-- v1.42.0: YANG tree lives here too (YANG Suite layout) -->
-        <div data-ysec="Module loader" style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; margin-bottom:8px; padding-top:4px;">
+        <div class="hbar" id="yang-nc2-mods">
           <div>
             <label style="font-size:12px; display:block; color:#475569;">YANG set</label>
             <select id="yang-nc2-set" style="min-width:170px; font-size:13px; padding:6px;"></select>
@@ -2685,27 +2662,21 @@ out-octets = state/counters/out-octets</textarea>
           <button id="yang-nc2-load" class="small" style="background:#2563eb; color:#fff; border-color:#2563eb;">Load module → tree</button>
           <span style="font-size:12px; color:#94a3b8;">Tick nodes / fill values below, then Build RPC. (The Explore-YANG tab shares the same tree.)</span>
         </div>
-        <!-- 1.74.6: the Explore-YANG search box + results move here with the tree -->
-        <div data-ysec="Search">
-        <div id="yang-nc2-searchhost" style="display:flex; gap:8px; align-items:center; margin-bottom:6px;"></div>
-        <div id="yang-nc2-searchres"></div>
-        </div>
-        <div id="yang-nc2-treehost" data-ysec="YANG tree" style="margin-bottom:12px;"></div>
+        <div id="yang-nc2-treehost" class="yc-host"></div>
 
-        <div data-ysec="RPC &amp; device reply" style="display:flex; gap:12px; align-items:flex-start; margin-bottom:12px;">
-          <div style="flex:1; min-width:320px;">
-            <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
-              <div style="font-weight:600; color:#334155;">RPC (editable)</div>
+        <div id="yang-nc2-io" class="split-grid yc-grid" data-def="1,1">
+          <div class="yc">
+            <div class="yc-hd">
+              <b>RPC (editable)</b>
               <button id="yang-nc2-rpc-copy" class="small" style="padding:1px 8px;" title="Copy the whole <rpc> XML">📋 Copy XML</button>
               <button id="yang-nc2-xpath-copy" class="small" style="padding:1px 8px;"
-                      title="Copy just the XPath expression, XML-unescaped — ready to paste into the XPath tool or your Python">📋 Copy XPath</button>
+                      title="Copy just the XPath expression, XML-unescaped — ready to paste into the XPath tool or your Python">📋 Copy XPath</button><span style="flex:1"></span><button type="button" class="small yc-max" title="This box alone, and back">⤢</button>
             </div>
-            <textarea id="yang-nc2-rpc" rows="14" class="resizable" placeholder="Tick nodes / fill values in the tree, pick an operation, then click “Build RPC”. The generated &lt;rpc&gt; appears here and can be edited before running."
-              style="width:100%; height:340px; min-height:140px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; padding:8px; box-sizing:border-box; border:1px solid #cbd5e1; border-radius:6px;"></textarea>
+            <textarea id="yang-nc2-rpc" rows="14"  placeholder="Tick nodes / fill values in the tree, pick an operation, then click “Build RPC”. The generated &lt;rpc&gt; appears here and can be edited before running."></textarea>
           </div>
-          <div style="flex:1; min-width:320px;">
-            <div style="display:flex; align-items:center; gap:6px; margin-bottom:4px; flex-wrap:wrap;">
-              <div style="font-weight:600; color:#334155;">Device reply</div>
+          <div class="yc">
+            <div class="yc-hd">
+              <b>Device reply</b>
               <div style="display:flex; gap:0; border:1px solid #cbd5e1; border-radius:6px; overflow:hidden;">
                 <button id="yang-nc2-view-tree" class="small xt-mode active" data-view="tree" style="border:0; border-radius:0; padding:1px 8px;">Tree</button>
                 <button id="yang-nc2-view-raw" class="small xt-mode" data-view="raw" style="border:0; border-radius:0; padding:1px 8px;">Raw</button>
@@ -2725,9 +2696,9 @@ out-octets = state/counters/out-octets</textarea>
               <button id="yang-nc2-xt-next" class="small" style="padding:1px 6px;">›</button>
               <div style="flex:1;"></div>
               <button id="yang-nc2-reply-copy" class="small" style="padding:1px 8px;">📋 Copy</button>
-              <label style="font-size:12px; color:#475569;"><input type="checkbox" id="yang-nc2-reply-wrap" checked> wrap</label>
+              <label style="font-size:12px; color:#475569;"><input type="checkbox" id="yang-nc2-reply-wrap" checked> wrap</label><button type="button" class="small yc-max" title="This box alone, and back">⤢</button>
             </div>
-            <pre id="yang-nc2-reply" class="xmlview resizable" style="margin:0; height:340px; min-height:140px; max-height:none; overflow:auto; resize:both; background:#0f172a; color:#e2e8f0; font-size:12px; padding:10px; border-radius:6px; white-space:pre-wrap;">—</pre>
+            <pre id="yang-nc2-reply" class="xmlview resizable">—</pre>
           </div>
         </div>
 
@@ -2758,7 +2729,7 @@ out-octets = state/counters/out-octets</textarea>
           <div id="yang-nc2-xf-out" style="margin-top:8px;"></div>
         </details>
 
-        <div data-ysec="Saved NETCONF operations" data-ysec-collapsed="1">
+        <div id="yang-nc2-saved">
           <div style="display:flex; gap:8px; align-items:center;">
             <button id="yang-nc2-refresh" class="small">↻ Refresh list</button>
             <button id="yang-nc2-delsel" class="small" style="background:#dc2626; color:#fff; border-color:#dc2626;">Delete checked</button>
@@ -3943,7 +3914,7 @@ function renderAgentTrace(result, skip = 0) {
 // Indent an XML string (one tag per line). Leaves it as it is if it isn't XML.
 function prettyXml(xml) {
   const text = String(xml).trim();
-  if (!text.startsWith('<')) return text;
+  if (!text.startsWith('<') || /="[^"]*>[^"]*"|='[^']*>[^']*'/.test(text)) return text;     // a > inside select='…[in-octets>0]': left alone
   const tokens = text.replace(/>\s+</g, '><').split(/(?=<)|(?<=>)/).filter(t => t.trim());
   const out = [];
   let depth = 0;
@@ -9912,7 +9883,6 @@ function initV18Yang() {
       if (tab.dataset.ytab === 'nc') {
         fillApiDevs('yang-nc2-dev'); renderApiList('nc');
         loadNcSets(); mountTree('nc');
-        initSections(); initDetailToggle();     // v1.45.0
       }
     });
   });
@@ -10530,7 +10500,7 @@ function initV18Yang() {
     const opsBox = document.getElementById('yang-apiops');
     if (opsBox) opsBox.innerHTML = '';
     genRc.value = '';
-    genXp.value = '';
+    genXp.value = ''; document.getElementById('yang-gen-xpath-px').value = '';
     treeBox.style.overflowX = 'auto';        // v1.34.1: left/right scrollbar
     // v1.34.0: link parents (non-enumerable — node JSON posted to /generate stays acyclic)
     (function link(n, parent) {
@@ -10909,6 +10879,10 @@ function initV18Yang() {
       return null;
     }
     const filled = collectFilled();
+    if (!filled.length && !(opts && opts.edit)) (function walk(n) {    // only keys typed: that list entry is what you want
+      if (n.keyword === 'list' && keysOf(n).some(k => k._val && String(k._val.value || '').trim())) filled.push({node: n, value: '', op: ''});
+      (n.children || []).forEach(walk);
+    })(currentTree);
     if (!filled.length) {
       bailStatus('Nothing selected — tick a node\u2019s checkbox, or type a value, in the Value column first.');
       return null;
@@ -10990,110 +10964,15 @@ function initV18Yang() {
   document.getElementById('yang-build-edit').addEventListener('click', () => buildRpc('edit-config'));
   document.getElementById('yang-build-get').addEventListener('click', () => buildRpc('get'));
 
-  // ============ v1.45.0: collapsible sections ============
-  // Any element marked data-ysec="Title" gets wrapped in a header + body so it
-  // can be folded away. State persists in localStorage. Collapsing is purely
-  // visual — nothing is unmounted, so ticked nodes / filled values / the loaded
-  // tree all survive.
-  const YSEC_KEY = 'hitech.yang.sections';
-  function ysecState() {
-    try { return JSON.parse(localStorage.getItem(YSEC_KEY) || '{}'); } catch (e) { return {}; }
-  }
-  function ysecSave(st) {
-    try { localStorage.setItem(YSEC_KEY, JSON.stringify(st)); } catch (e) {}
-  }
-  function initSections() {
-    const st = ysecState();
-    document.querySelectorAll('[data-ysec]').forEach(el => {
-      if (el.dataset.ysecReady) return;
-      const title = el.dataset.ysec;
-      const sec = document.createElement('div');
-      sec.className = 'ysec';
-      sec.dataset.ysecTitle = title;
-      const hd = document.createElement('div');
-      hd.className = 'ysec-hd';
-      hd.innerHTML = `<span class="ysec-caret">▼</span><span>${escapeHtml(title)}</span>`;
-      const bd = document.createElement('div');
-      bd.className = 'ysec-bd';
-      el.parentNode.insertBefore(sec, el);
-      sec.appendChild(hd);
-      sec.appendChild(bd);
-      bd.appendChild(el);
-      el.dataset.ysecReady = '1';
-      const collapsed = (title in st) ? st[title] : (el.dataset.ysecCollapsed === '1');
-      if (collapsed) { sec.classList.add('collapsed'); hd.querySelector('.ysec-caret').textContent = '▶'; }
-      hd.addEventListener('click', () => {
-        const now = sec.classList.toggle('collapsed');
-        hd.querySelector('.ysec-caret').textContent = now ? '▶' : '▼';
-        const s = ysecState(); s[title] = now; ysecSave(s);
-      });
-    });
-  }
-  function setAllSections(collapsed) {
-    const s = ysecState();
-    document.querySelectorAll('.ysec').forEach(sec => {
-      sec.classList.toggle('collapsed', collapsed);
-      const c = sec.querySelector('.ysec-caret');
-      if (c) c.textContent = collapsed ? '▶' : '▼';
-      s[sec.dataset.ysecTitle] = collapsed;
-    });
-    ysecSave(s);
-  }
-
-  // Node detail folds to a thin strip on the right so the tree gets the width
-  function initDetailToggle() {
-    const pane = document.getElementById('yang-detail-pane');
-    if (!pane || document.getElementById('yang-detail-toggle')) return;
-    const t = document.createElement('div');
-    t.id = 'yang-detail-toggle';
-    t.title = 'Collapse / expand the Node detail panel';
-    t.textContent = '⟨ Node detail';
-    pane.insertBefore(t, pane.firstChild);
-    const key = 'hitech.yang.detailCollapsed';
-    const apply = (c) => {
-      pane.classList.toggle('detail-collapsed', c);
-      t.textContent = c ? '⟩ Node detail' : '⟨ Node detail';
-      try { localStorage.setItem(key, c ? '1' : '0'); } catch (e) {}
-    };
-    apply(localStorage.getItem(key) === '1');
-    t.addEventListener('click', () => apply(!pane.classList.contains('detail-collapsed')));
-  }
-
   // ============ v1.42.0: shared YANG tree, mounted in BOTH tabs ============
   // One tree instance, one selection state. We physically MOVE the tree pane
   // (#yang-split) between the Explore host and the NETCONF-YANG host, so the
   // ticks/values you set are the same ones Build RPC uses — no duplicate code,
   // no divergent state.
-  const treeSplit = document.getElementById('yang-split');
-  const exploreHost = treeSplit ? treeSplit.parentElement : null;
-  // v1.42.5: remember where the tree sits in the Explore host so we can put it
-  // back in exactly the same place (a marker beats fragile sibling lookups).
-  const treeAnchor = document.createComment('yang-tree-anchor');
-  if (treeSplit && exploreHost) exploreHost.insertBefore(treeAnchor, treeSplit);
-  // 1.74.6: the search box (+ "exact") and its results list move with the tree, so
-  // NETCONF-YANG gets the same search. Same elements = same listeners and state.
-  const searchParts = [
-    [document.getElementById('yang-tree-search'), 'yang-nc2-searchhost'],
-    [document.getElementById('yang-search-exact')?.closest('label'), 'yang-nc2-searchhost'],
-    [document.getElementById('yang-search-results'), 'yang-nc2-searchres'],
-  ].filter(([el]) => el).map(([el, ncId]) => {
-    const mark = document.createComment('yang-search-anchor');
-    el.parentElement.insertBefore(mark, el);
-    return {el, ncId, mark};
-  });
+  const treeSplit = document.getElementById('yang-split');          // 1.96.0: the search box is part of it
   function mountTree(where) {
-    if (!treeSplit) return;
-    const host = where === 'nc'
-      ? document.getElementById('yang-nc2-treehost')
-      : exploreHost;
-    if (!host || treeSplit.parentElement === host) return;
-    if (where === 'nc') host.appendChild(treeSplit);
-    else exploreHost.insertBefore(treeSplit, treeAnchor.nextSibling);
-    searchParts.forEach(({el, ncId, mark}) => {           // 1.74.6
-      if (where === 'nc') document.getElementById(ncId).appendChild(el);
-      else mark.parentNode.insertBefore(el, mark.nextSibling);
-    });
-    if (window.syncSearchRibbon) window.syncSearchRibbon();
+    const host = document.getElementById(where === 'nc' ? 'yang-nc2-treehost' : 'yang-x-treehost');
+    if (treeSplit && host && treeSplit.parentElement !== host) host.appendChild(treeSplit);
   }
 
   // NETCONF-YANG set/module pickers mirror Explore's (same sets, same modules)
@@ -11483,7 +11362,7 @@ function initV18Yang() {
         body: JSON.stringify({namespace: treeMeta.namespace, prefix,
                               cfgs, operation: op, target,
                               filter_type: op === 'edit-config' ? 'subtree' : filterType})});
-      document.getElementById('yang-nc2-rpc').value = d.xml;
+      document.getElementById('yang-nc2-rpc').value = prettyXml(d.xml);
       const ft = op === 'edit-config' ? '' : ` (${filterType} filter)`;
       ncStatus(`<rpc> built: ${op}${ft} from ${c.cfgs.length} selected node(s)` +
                (c.aug ? ' — verify xmlns on augmented nodes' : '') +
@@ -12025,8 +11904,7 @@ function initV18Yang() {
     if (entry) addOps(entry, `${entry.name}: the entry you typed the keys of`);
     addOps(node, entry ? `${node.name}: the node you clicked` : '');
     const mColor = {GET:'#15803d', POST:'#b45309', PUT:'#1d4ed8', PATCH:'#7c3aed', DELETE:'#b91c1c'};
-    box.innerHTML = '<div style="font-weight:700; color:#334155; margin-bottom:4px;">API operations</div>' +
-      ops.map((o, i) => (o.group ? `<div style="font-size:11px; color:#0e7c9e; font-weight:600; margin:${i ? 8 : 0}px 0 3px;">${escapeHtml(o.group)}</div>` : '') +
+    box.innerHTML = ops.map((o, i) => (o.group ? `<div style="font-size:11px; color:#0e7c9e; font-weight:600; margin:${i ? 8 : 0}px 0 3px;">${escapeHtml(o.group)}</div>` : '') +
         `<div style="display:flex; gap:6px; align-items:flex-start; margin-bottom:4px;">
            <span style="min-width:52px; text-align:center; font-size:10px; font-weight:700; color:#fff; background:${mColor[o.m]}; border-radius:3px; padding:2px 0;">${o.m}</span>
            <div style="flex:1; min-width:0;">
@@ -12398,24 +12276,6 @@ function initV18Yang() {
     return t;
   }
 
-  // v1.37.0: drag-resize the tree | detail split
-  (function () {
-    const handle = document.getElementById('yang-split-handle');
-    const pane = document.getElementById('yang-detail-pane');
-    if (!handle || !pane) return;
-    let dragging = false, startX = 0, startW = 0;
-    handle.addEventListener('mousedown', (e) => {
-      dragging = true; startX = e.clientX; startW = pane.offsetWidth;
-      document.body.style.userSelect = 'none'; e.preventDefault();
-    });
-    window.addEventListener('mousemove', (e) => {
-      if (!dragging) return;
-      const w = Math.max(260, Math.min(900, startW - (e.clientX - startX)));
-      pane.style.width = w + 'px';
-    });
-    window.addEventListener('mouseup', () => { dragging = false; document.body.style.userSelect = ''; });
-    handle.addEventListener('dblclick', () => { pane.style.width = '420px'; });  // reset
-  })();
   document.getElementById('yang-nc2-refresh').addEventListener('click', () => renderApiList('nc'));
   async function delChecked(which) {
     const box = document.getElementById(which === 'rc' ? 'yang-rc-list' : 'yang-nc2-list');
@@ -12476,23 +12336,11 @@ function initV18Yang() {
     renderSearchResults();
   }
 
-  // 1.82.6: Explore-YANG has a "Search" ribbon (box, exact, matches) like NETCONF-YANG; it hides
-  // while the search box is shown in NETCONF-YANG's own Search ribbon.
-  function syncSearchRibbon() {
-    const wrap = document.getElementById('yang-search-wrap');
-    const inp = document.getElementById('yang-tree-search');
-    if (!wrap || !inp) return;
-    const rib = wrap.closest('.ysec') || wrap;
-    rib.style.display = wrap.contains(inp) ? '' : 'none';
-  }
-  window.syncSearchRibbon = syncSearchRibbon;
   function renderSearchResults() {
     const box = document.getElementById('yang-search-results');
     if (!box) return;
-    syncSearchRibbon();
-    if (!searchHits.length) { box.style.display = 'none'; box.innerHTML = ''; syncSearchRibbon(); return; }
+    if (!searchHits.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
     box.style.display = 'block';
-    syncSearchRibbon();
     box.innerHTML =
       `<div style="display:flex; align-items:center; gap:8px; padding:4px 8px; background:#f1f5f9; border-bottom:1px solid #e2e8f0;">
          <b style="font-size:12px; color:#334155;">${searchHits.length} match(es)${searchHits.length >= 300 ? '+' : ''}</b>
@@ -12661,12 +12509,6 @@ function initV18Yang() {
   });
   const _dc = document.getElementById('yang-detail-copy');
   if (_dc) _dc.addEventListener('click', () => yangCopy(detailText, _dc, '📋 Copy'));
-
-  document.getElementById('yang-sec-collapse').addEventListener('click', () => setAllSections(true));
-  document.getElementById('yang-sec-expand').addEventListener('click', () => setAllSections(false));
-  initSections();          // v1.45.0
-  if (window.syncSearchRibbon) window.syncSearchRibbon();
-  initDetailToggle();
 
   // v1.47.0: if the AI stack isn't installed, disable the AI entry points and
   // say why, instead of letting them fail at request time.

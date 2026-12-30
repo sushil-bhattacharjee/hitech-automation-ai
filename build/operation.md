@@ -124,6 +124,9 @@ as you type.
 
 Four sub-tabs: **Repo → Explore-YANG → RESTCONF-YANG / NETCONF-YANG**.
 
+**Boxes:** click a title bar to fold or open a box; drag the blue bars to change width and height (double-click: automatic). **◧ Details** hides the
+boxes beside the tree, **⤢** shows RPC or Device reply alone.
+
 **Save your work:** **💾 Save** puts what the open tab holds into a folder of **YANG collections** (left): the RPC with its settings, the ticked
 endpoints, or the module with the search. Click it there to open it again. YANG files and sets are kept by themselves.
 

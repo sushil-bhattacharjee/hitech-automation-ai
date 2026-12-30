@@ -53,7 +53,7 @@
       sum.textContent = o.fill || r.classList.contains('one') ? t.trim().replace(/\s+/g, ' ').slice(0, 160) : '';
     };
     r.hopen = (on, quiet) => {
-      if (on && o.fill) col.querySelectorAll('.hrib.fill.open:not(.pinned)').forEach((k) => { if (k !== r && tabbed(k)) k.hopen(false); });
+      if (on && o.fill) col.querySelectorAll('.hrib.fill.open:not(.pinned)').forEach((k) => { if (k !== r && k.closest('.hcol') === r.closest('.hcol') && tabbed(k)) k.hopen(false); });
       if (!on) r.hsum();
       r.classList.toggle('open', on); hd.firstChild.textContent = on ? '▼' : '▶';
       if (!quiet) save(o.key, { open: on });
@@ -241,12 +241,51 @@
     top.insertBefore(el('b', '', h.textContent), top.firstChild); h.remove();
   }
 
+  /* YANG (1.96.0): the same boxes as RESTCONF. A split-grid holds boxes side by side with a drag bar between them. */
   function yang() {
     const panel = document.querySelector('#v18-yang-section > main > .panel'); if (!panel) return;
+    panel.classList.add('hfill');
     const h = panel.querySelector('h2'), intro = panel.querySelector(':scope > p'), tabs = panel.querySelector('.yang-main-tab').parentElement;
     intro.style.margin = ''; const i = info(intro);
     tabs.insertBefore(i, tabs.firstChild); tabs.insertBefore(el('b', '', h.textContent), tabs.firstChild);
-    tabs.style.marginBottom = '6px'; tabs.style.alignItems = 'center'; h.remove();
+    tabs.style.marginBottom = '6px'; tabs.style.alignItems = 'center'; tabs.style.flex = 'none'; h.remove();
+    const field = (bar) => bar.querySelectorAll(':scope > div').forEach((d) => { if (d.querySelector(':scope > label')) d.classList.add('hf'); });
+    const big = (root, key, title, node, o) => ribbon(root, Object.assign({ key, title, nodes: [node], fill: true, open: true, pin: true }, o));
+
+    const x = $('yang-tab-explore'), bar = el('div', 'hbar'); x.classList.add('hcol');
+    [...x.querySelectorAll(':scope > div')].filter((d) => d.id !== 'yang-x-treehost').forEach((d) => { while (d.firstChild) bar.appendChild(d.firstChild); d.remove(); });
+    field(bar); x.insertBefore(bar, x.firstChild);
+    big(x, 'ye.tree', '🌲 YANG tree', $('yang-x-treehost'));
+
+    const n = $('yang-tab-nc'); n.classList.add('hcol'); field($('yang-nc2-bar')); field($('yang-nc2-mods'));
+    big(n, 'yn.tree', '🌲 YANG tree', $('yang-nc2-treehost'));
+    big(n, 'yn.io', 'RPC and device reply', $('yang-nc2-io'));
+    const f = fold('yang-nc2-postproc'); ribbon(n, { key: 'yn.xf', title: f.t, nodes: [f.d], open: false });
+    ribbon(n, { key: 'yn.saved', title: 'Saved NETCONF operations', nodes: [$('yang-nc2-saved')], open: false });
+
+    const c = $('yang-tab-rc'); c.classList.add('hcol');
+    const cb = c.querySelector(':scope > div'); cb.className = 'hbar'; cb.style.cssText = ''; field(cb);
+    big(c, 'yr.list', 'Your endpoints', $('yang-rc-ep'));
+
+    // beside the tree: three boxes to fold and to drag
+    const side = $('yang-detail-pane'); side.classList.add('hcol');
+    big(side, 'yd.node', 'Node detail', $('yang-detail-box'), { extra: [$('yang-detail-copy')], fill: false });      // as high as their text; the column scrolls
+    big(side, 'yd.gen', 'Generated paths', $('yang-gen-box'), { fill: false });
+    big(side, 'yd.ops', 'API operations', $('yang-ops-box'), { fill: false });
+
+    const KD = 'hitech.yang.details', dt = $('yang-detail-toggle');
+    const details = (on) => { side.style.display = on ? '' : 'none'; dt.classList.toggle('on', on); try { localStorage.setItem(KD, on ? '1' : '0'); } catch (e) {} };
+    let was = '1'; try { was = localStorage.getItem(KD) || '1'; } catch (e) {}
+    details(was === '1'); dt.onclick = () => details(side.style.display === 'none');
+    panel.querySelectorAll('.yc-max').forEach((b) => { b.onclick = () => {
+      const card = b.closest('.yc'), on = !card.classList.contains('yc-one');
+      [...card.parentElement.children].forEach((k) => { if (k !== card && k.classList.contains('yc')) k.style.display = on ? 'none' : ''; });
+      card.classList.toggle('yc-one', on); b.classList.toggle('on', on); refresh(card.parentElement);
+    }; });
+    const btns = [$('yang-sec-collapse'), $('yang-sec-expand')], onRepo = () => btns.forEach((b) => { b.style.display = $('yang-tab-repo').style.display === 'none' ? '' : 'none'; });
+    onRepo(); panel.querySelectorAll('.yang-main-tab[data-ytab]').forEach((t) => t.addEventListener('click', () => setTimeout(onRepo, 0)));
+    const all = (on) => [x, n, c].filter((t) => t.offsetParent).forEach((t) => t.querySelectorAll('.hrib').forEach((k) => k.hopen(on)));
+    $('yang-sec-collapse').onclick = () => all(false); $('yang-sec-expand').onclick = () => all(true);
   }
 
   function init() {

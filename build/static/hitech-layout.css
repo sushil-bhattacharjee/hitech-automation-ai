@@ -206,3 +206,28 @@ html[data-codefs] :is(.ans-tree > *, #yang-tree > *, #yang-node-detail, #xpath-x
 
 /* the font size of the top bar also for the formatted answers (their rows had a size of their own), and for what you type in find */
 html[data-codefs] pre .fmt-view, html[data-codefs] pre .ans-dim, html[data-codefs] .rc-find-box, html[data-codefs] .rc-find-box .rc-find-q { font-size:var(--code-fs) !important; }
+
+/* 1.96.0: YANG with the same boxes: tree | details, RPC | device reply */
+.hfill > #yang-tab-repo { flex:1; min-height:0; overflow:auto; }
+.hf { display:flex; align-items:center; gap:5px; } .hf[style*="block"] { display:flex !important; }
+.hbar .hf > label, .hbar .hf label { display:inline-flex !important; align-items:center; gap:4px; margin:0; font-size:12px !important; white-space:nowrap; }
+.hbar .hf select, .hbar .hf input { padding:2px 5px !important; font-size:12.5px !important; } 
+.yc-host { flex:1 1 0; min-height:0; display:flex; flex-direction:column; }
+.yc-grid { flex:1 1 0; min-height:0; padding:4px; grid-template-rows:minmax(0,1fr); }
+.yc { min-width:0; min-height:0; display:flex; flex-direction:column; border:1px solid var(--border,#e2e8f0); border-radius:6px; overflow:hidden; }
+.yc-side { border:0; border-radius:0; overflow:auto; }
+.yc-hd { display:flex; align-items:center; gap:6px; flex-wrap:wrap; flex:none; padding:3px 6px; font-size:12px; background:#f8fafc; color:#334155; border-bottom:1px solid var(--border,#e2e8f0); }
+.yc-hd > b { font-size:12.5px; } .yc-hd button.small { margin:0; padding:1px 8px; font-size:12px; } .yc-hd .on { background:#dbeafe; border-color:#93c5fd; color:#1d4ed8; }
+.yc-find { flex:1 1 260px; max-width:560px; min-width:140px; font-size:12.5px; padding:3px 8px; }
+#yang-tree { flex:1 1 0; min-height:0; overflow:auto; padding:4px 6px; background:#fafafa; font-size:13px; }
+#yang-search-results { flex:none; max-height:34%; overflow:auto; border-bottom:1px solid var(--border,#e2e8f0); background:#fff; }
+#yang-nc2-io .yc > .CodeMirror { flex:1 1 0; min-height:0; height:auto !important; border:0; border-radius:0; resize:none !important; }
+#yang-nc2-io .yc > .hied-bar { flex:none; margin:0; padding:2px 6px; }
+#yang-nc2-reply { flex:1 1 0; min-height:0; height:auto !important; max-height:none !important; margin:0; resize:none !important; overflow:auto; border:0; border-radius:0; background:#0f172a; color:#e2e8f0; font-size:12px; padding:8px; white-space:pre-wrap; }
+#yang-detail-box, #yang-gen-box, #yang-ops-box, #yang-rc-ep { flex:1 1 0; min-height:0; overflow:auto; padding:6px 8px; }
+.yc-side .hrib.hz-box.open { padding:0 0 10px 0; } .yc-side .hz-r, .yc-side .hz-c { display:none; } .yc-side .hz-b { right:0; }   /* the bar beside the tree sets their width */
+.yc-side .hrib-bd { padding:0; }
+#yang-tab-nc > .hrib.fill.open { min-height:230px; }
+#yang-tree { font-family:ui-monospace,Menlo,Consolas,monospace; }
+.hf { min-width:0; } .hbar .hf:has(#yang-rc-media) { flex:1 1 430px !important; min-width:min(430px,100%) !important; } #yang-rc-media { flex:1; min-width:120px; }
+@media (max-width:1700px) { #yang-nc2-mods > span { display:none; } }

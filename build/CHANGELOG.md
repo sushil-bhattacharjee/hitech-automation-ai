@@ -1,3 +1,13 @@
+## hitech_automation_ai.1.96.0 — 2026-12-31
+
+**The YANG page has the same boxes as RESTCONF.** It fills the window, every box folds with its title bar, and the sizes are remembered.
+
+- **Blue bars** to drag: between RPC and Device reply, between the tree and its details, and below every box. Double-click a bar: automatic size again.
+- **Node detail, Generated paths and API operations** are three boxes, each to hide and show; **◧ Details** hides all three and gives the tree the width.
+- **⤢** on RPC and Device reply shows that box alone, and back. ⊟ Fold all / ⊞ Open all for the tab.
+- The search box sits on top of the tree; the controls take one or two thin lines.
+- Build RPC works when only the keys of a list are typed.
+
 ## hitech_automation_ai.1.95.2 — 2026-12-31
 
 - Public site: **AI Chat is cheaper**, about 24 %: the margin on every model (Claude and gpt-oss-120b) is 15 % instead of 35 %. The smallest charge

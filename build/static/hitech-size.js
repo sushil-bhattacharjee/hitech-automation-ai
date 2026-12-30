@@ -101,11 +101,12 @@ window.HiSize = (function () {
     function build() {
       bars.forEach((b) => b.remove()); bars = [];
       const nc = cols(), nr = rows(), s = cur();
-      let c = s.c && s.c.length === nc ? s.c : Array(nc).fill(1), r = s.r && s.r.length === nr ? s.r : Array(nr).fill(1);
+      const def = (grid.dataset.def || '').split(',').map(Number), d0 = nc > 1 && def.length === nc ? def : Array(nc).fill(1);
+      let c = s.c && s.c.length === nc ? s.c : d0, r = s.r && s.r.length === nr ? s.r : Array(nr).fill(1);
       const add = (d, i) => {
         const b = grip(grid, 'hz-g ' + (d === 'c' ? 'hz-gc' : 'hz-gr')); b.dataset.i = i; b.dataset.d = d; bars.push(b);
         const keep = () => write((x) => { x.g = x.g || {}; x.g[key + cards().length] = { c, r }; });
-        b.addEventListener('dblclick', () => { if (d === 'c') c = c.map(() => 1); else r = r.map(() => 1); lay(c, r); keep(); refresh(grid); });
+        b.addEventListener('dblclick', () => { if (d === 'c') c = d0; else r = r.map(() => 1); lay(c, r); keep(); refresh(grid); });
         b.addEventListener('pointerdown', (e) => {
           const v = d === 'c', k = cards(), px = (v ? k.slice(0, nc).map((x) => x.offsetWidth) : [0, 1].map((x) => k[x * nc].offsetHeight)), p0 = v ? e.clientX : e.clientY, min = v ? 120 : 70;
           drag(e, b, v ? 'col-resize' : 'row-resize', (ev) => {
@@ -122,7 +123,8 @@ window.HiSize = (function () {
     build();
     let n = cards().length;
     new MutationObserver(() => { const m = cards().length; if (m !== n) { n = m; build(); } }).observe(grid, { childList: true });
-    new ResizeObserver(() => { const m = cards().length; if (m !== n) { n = m; build(); } else place(); }).observe(grid);
+    const ro = new ResizeObserver(() => { const m = cards().length; if (m !== n) { n = m; build(); } else place(); });
+    ro.observe(grid); if (grid.dataset.def) [...grid.children].forEach((x) => { if (!x.classList.contains('hz-g')) ro.observe(x); });   // a box that is hidden or shown again
   }
   return { column, panes };
 })();

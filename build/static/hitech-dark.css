@@ -699,12 +699,6 @@ body.theme-inverted .xt-rep-2 { background:rgba(52,211,153,.05) }
 body.theme-inverted .xt-rep-3 { background:rgba(251,191,36,.05) }
 body.theme-inverted .xt-rep-4 { border-left-color:#822b59; background:rgba(244,114,182,.05) }
 body.theme-inverted .xt-rep-5 { background:rgba(251,146,60,.05) }
-body.theme-inverted .ysec { border:1px solid #36383a; background-color:#1b1c1d }
-body.theme-inverted .ysec-hd { background-color:#1b1c1d; color:#ccd0d5 }
-body.theme-inverted .ysec-hd:hover { background-color:#202122 }
-body.theme-inverted .ysec-hd .ysec-caret { color:#a5abb3 }
-body.theme-inverted #yang-detail-toggle { background-color:#202122; border:1px solid #36383a; color:#ccd0d5 }
-body.theme-inverted #yang-detail-toggle:hover { background-color:#2a2b2c }
 body.theme-inverted .yang-add-tab { color:#a5abb3 }
 body.theme-inverted .yang-add-tab.active { color:#7cd7f3 }
 body.theme-inverted .yang-main-tab { color:#a5abb3 }
@@ -1199,3 +1193,9 @@ body.theme-inverted .swagger-ui .parameter__name.required::after, body.theme-inv
 /* YAML as in VS Code: green keys, light blue values */
 body.theme-inverted .cm-s-default.hied-yaml .CodeMirror-line { color:#a5d6ff; } body.theme-inverted .cm-s-default.hied-yaml .cm-atom { color:#7ee787; } body.theme-inverted .cm-s-default.hied-yaml .cm-meta { color:#e3e5e8; }
 
+/* 1.96.0: YANG boxes */
+body.theme-inverted .yc, body.theme-inverted .yc-hd, body.theme-inverted #yang-search-results { border-color:#36383a }
+body.theme-inverted .yc-side { border:0 }
+body.theme-inverted .yc-hd { background-color:#202122; color:#ccd0d5 }
+body.theme-inverted .yc-hd .on { background-color:#1e3a5f; border-color:#2563eb; color:#dbeafe }
+body.theme-inverted #yang-tree, body.theme-inverted #yang-search-results { background-color:#121314 }
