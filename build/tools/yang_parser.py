@@ -380,6 +380,7 @@ def build_tree_resolved(module, depth_limit: int = 0):
     ns = module.search_one("namespace")
     prefix = module.search_one("prefix")
     namespace = ns.arg if ns else ""
+    spaces: dict = {}                                        # {module that augments this one: its namespace}
     modprefix = prefix.arg if prefix else ""
     modname = module.arg
 
@@ -425,6 +426,9 @@ def build_tree_resolved(module, depth_limit: int = 0):
         if tinfo.get("leafref_path"): node["leafref"] = tinfo["leafref_path"]
         if owner_name != modname:
             node["augmented_from"] = owner_name
+            if owner_name not in spaces and owner is not None:   # 1.95.1: a NETCONF filter needs it on this node
+                ons = owner.search_one("namespace")
+                if ons is not None: spaces[owner_name] = ons.arg
             # v1.61.0: the augmenting module's own prefix, for "XPath (with prefix)"
             opx = owner.search_one("prefix") if owner is not None else None
             if opx is not None: node["augmented_prefix"] = opx.arg
@@ -448,6 +452,7 @@ def build_tree_resolved(module, depth_limit: int = 0):
         "revision": rev.arg if rev else "",
         "children": [node_of(c, 1, [], []) for c in top
                      if c.keyword in _TREE_KEYWORDS],
+        "namespaces": spaces,
     }
 
 

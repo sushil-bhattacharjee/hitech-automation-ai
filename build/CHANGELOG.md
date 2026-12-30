@@ -1,3 +1,13 @@
+## hitech_automation_ai.1.95.1 — 2026-12-31
+
+- **NETCONF-YANG: saved filters are shown one element per line**, so parent and child are easy to see. The payload is now the
+  same editor as RPC (editable), with colours, the check and **✨ Format** (also in RESTCONF-YANG).
+- **Fixed:** "API operations" in Explore-YANG wrote a filter or edit-config without the namespace of a node that another module adds (bgp and ospf in
+  native). The device answered with an empty `<data>`. Each such node now has its own `xmlns`.
+- **API operations use the key values you type in the YANG tree**: `…/neighbor=ipv4-unicast,default,10.44.10.2` instead of `{…}`, also when you click
+  the container above the list. The same in the three Generated paths and in the NETCONF filter; other values you type go into the payload.
+- When you choose the key of a list, the filter names it once. Before it was there twice and only the key came back.
+
 ## hitech_automation_ai.1.95.0 — 2026-12-31
 
 - **YANG collections** (left, new): folders and **💾 Save** like on the other pages. NETCONF-YANG keeps the RPC with its settings, RESTCONF-YANG the

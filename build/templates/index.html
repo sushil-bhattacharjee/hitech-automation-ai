@@ -10519,7 +10519,7 @@ function initV18Yang() {
   let treeMeta = {module: '', prefix: '', namespace: ''};
   function renderTree(tree) {
     currentTree = tree;
-    treeMeta = {module: tree.module, prefix: tree.prefix, namespace: tree.namespace};
+    treeMeta = {module: tree.module, prefix: tree.prefix, namespace: tree.namespace, namespaces: tree.namespaces || {}};
     // v1.42.3: a new tree invalidates the old selection — otherwise Node detail
     // kept showing a node (and module/xpath!) from the PREVIOUS module.
     lastSelNode = null;
@@ -10712,12 +10712,12 @@ function initV18Yang() {
     detailEl.innerHTML = rows.map(([k,v]) => `<div style="display:flex; gap:6px; margin-bottom:2px;"><span style="min-width:80px; color:#94a3b8;">${k}</span><span style="color:#0f172a; word-break:break-all;">${escapeHtml(String(v))}</span></div>`).join('');
     // v1.34.3: paths derived client-side from the parent chain (compact JSON)
     // v1.39.1: only data nodes have a RESTCONF data URI
-    const rc = rcOf(node);
-    genRc.value = rc ? ('/restconf/data/' + rc)
+    const rc = rcOf(node), gen = typedEntry(node) || node, typedList = dataChain(gen).some(n => n.keyword === 'list' && keysOf(n).some(typedVal));
+    genRc.value = rc ? (typedList ? rcUri(gen, {keyedTarget: true}) : '/restconf/data/' + rc)
                      : '\u2014 (no RESTCONF data path for a ' + node.keyword + ')';
-    genXp.value = xpathOf(node);
+    genXp.value = withKeys(gen, xpathOf(gen));                 // 1.95.1: the keys typed in the tree, like Build RPC
     const _gpx = document.getElementById('yang-gen-xpath-px');
-    if (_gpx) _gpx.value = xpathPxOf(node);
+    if (_gpx) _gpx.value = withKeys(gen, xpathPxOf(gen));
     renderApiOps(node);   // v1.34.0
     renderRfc(node.keyword);   // v1.39.0
   }
@@ -11895,7 +11895,35 @@ function initV18Yang() {
     if (chain[0] === n) return `${treeMeta.module}:${n.name}`;
     return n.augmented_from ? `${n.augmented_from}:${n.name}` : n.name;
   }
-  function keyPh(n) { return (n.key || '').split(/\s+/).filter(Boolean).map(k => '{' + k + '}').join(','); }
+  // 1.95.1: what is typed in the Value column of the tree is used here too (an XPath expression like >0 cannot be: '{key}' stays)
+  function typedVal(n) {
+    const v = n && n._val && n._val.type !== 'checkbox' ? String(n._val.value || '').trim() : '';
+    return v && !isXpathExpr(v) ? v : '';
+  }
+  const keysOf = n => (n.key || '').split(/\s+/).filter(Boolean).map(k => (n.children || []).find(c => c.name === k) || { name: k, augmented_from: n.augmented_from });
+  function keyPh(n) { return keysOf(n).map(k => typedVal(k) ? encodeURIComponent(typedVal(k)) : '{' + k.name + '}').join(','); }
+  function withKeys(node, xp) {                              // /a/list -> /a/list[k="v" and …] for the lists with typed keys
+    const all = []; for (let n = node; n && n.keyword; n = n._parent) all.unshift(n);
+    const seg = xp.split('/').slice(1);
+    if (seg.length !== all.length) return xp;
+    return '/' + seg.map((t, i) => {
+      const k = all[i].keyword === 'list' ? keysOf(all[i]).filter(typedVal).map(x => x.name + '="' + typedVal(x) + '"') : [];
+      return t + (k.length ? '[' + k.join(' and ') + ']' : '');
+    }).join('/');
+  }
+  // the list entry whose keys are typed: above a key leaf, or the deepest one below the clicked node
+  function typedEntry(node) {
+    if (node.is_key && node._parent && node._parent.keyword === 'list' && keysOf(node._parent).some(typedVal)) return node._parent;
+    let best = null, deep = 0;
+    (function walk(n, d) {
+      if (d && n.keyword === 'list' && d > deep && keysOf(n).some(typedVal)) { best = n; deep = d; }
+      (n.children || []).forEach(c => { if (c.children) walk(c, d + 1); });
+    })(node, 0);
+    return best;
+  }
+  function hasTyped(node) {                                  // a value on something that is not a key
+    return (node.children || []).some(c => (!c.is_key && !!typedVal(c)) || (c.children && hasTyped(c)));
+  }
   function rcUri(node, opts) {
     // opts: {keyedTarget: bool, dropTarget: bool}
     const chain = dataChain(node);
@@ -11913,7 +11941,8 @@ function initV18Yang() {
     return '/restconf/data/' + parts.join('/');
   }
   function exVal(n) {
-    const ti = n.typeinfo || {};
+    const ti = n.typeinfo || {}, tv = typedVal(n);
+    if (tv) return ti.is_bool ? tv === 'true' : /int(8|16|32)?$/.test(n.datatype || '') && /^-?\d+$/.test(tv) ? Number(tv) : tv;
     if (ti.is_bool) return true;
     if (ti.enums && ti.enums.length) return ti.enums[0];
     const dt = n.datatype || '';
@@ -11924,9 +11953,10 @@ function initV18Yang() {
   function skeleton(node, depth) {
     if (node.keyword === 'leaf') return exVal(node);
     if (node.keyword === 'leaf-list') return [exVal(node)];
-    const obj = {};
+    const obj = {}, only = hasTyped(node);                   // values typed: the payload holds just those (and the keys)
     (node.children || []).forEach(c => {
       if (!DATA_KW.includes(c.keyword)) return;
+      if (only && !c.is_key && !typedVal(c) && !(c.children && hasTyped(c))) return;
       if (depth >= 2 && (c.keyword === 'container' || c.keyword === 'list')) return;
       const key = (c.augmented_from ? c.augmented_from + ':' : '') + c.name;
       if (c.keyword === 'list') obj[key] = [skeleton(c, depth + 1)];
@@ -11935,57 +11965,68 @@ function initV18Yang() {
     return obj;
   }
   function rcPayload(node) {
-    const seg = segOf(node);
+    const seg = (node.augmented_from || treeMeta.module) + ':' + node.name;   // the first name in the body carries its module (RFC 7951)
     let body = skeleton(node, 0);
     if (node.keyword === 'list') body = [body];
     return JSON.stringify({[seg]: body}, null, 2);
   }
   function ncXml(node, mode) {
-    // mode: 'get' (subtree filter) | 'edit' (config skeleton)
+    // mode: 'get' (subtree filter) | 'edit' (config skeleton). 1.95.1: one element per line, and a node that another module
+    // adds (bgp in native) gets its own xmlns: without it the device finds nothing.
     const chain = dataChain(node);
     if (!chain.length) return '';
-    const pad = n => '  '.repeat(n);
-    let target;
-    const keyEls = (node.key || '').split(/\s+/).filter(Boolean)
-      .map(k => `<${k}>{${k}}</${k}>`).join('');
-    if (mode === 'get') {
-      target = keyEls ? `<${node.name}>${keyEls}</${node.name}>` : `<${node.name}/>`;
-    } else {
-      const fields = (node.children || [])
-        .filter(c => c.keyword === 'leaf' && !c.is_key)
-        .slice(0, 6)
-        .map(c => `<${c.name}>${typeof exVal(c) === 'object' ? '' : exVal(c)}</${c.name}>`).join('');
-      target = `<${node.name}>${keyEls}${fields}</${node.name}>`;
-    }
-    let xml = target;
-    for (let i = chain.length - 2; i >= 0; i--) {
-      const n = chain[i];
-      const keys = (n.key || '').split(/\s+/).filter(Boolean).map(k => `<${k}>{${k}}</${k}>`).join('');
-      xml = `<${n.name}>${keys}${xml}</${n.name}>`;
-    }
-    const ns = treeMeta.namespace ? ` xmlns="${treeMeta.namespace}"` : '';
-    xml = xml.replace(`<${chain[0].name}>`, `<${chain[0].name}${ns}>`).replace(`<${chain[0].name}/>`, `<${chain[0].name}${ns}/>`);
-    if (mode === 'edit') return `<config>\n  ${xml}\n</config>`;
-    return xml;
+    const modOf = n => n.augmented_from || treeMeta.module;
+    const nsOf = m => m === treeMeta.module ? treeMeta.namespace : (treeMeta.namespaces || {})[m];
+    const attr = (n, parentMod) => modOf(n) !== parentMod && nsOf(modOf(n)) ? ` xmlns="${nsOf(modOf(n))}"` : '';
+    const leaf = (n, parentMod, value, d) => '  '.repeat(d) + (value === '' ? `<${n.name}${attr(n, parentMod)}/>` : `<${n.name}${attr(n, parentMod)}>${value}</${n.name}>`);
+    const out = [], close = [];
+    let d = mode === 'edit' ? 1 : 0, mod = null;
+    chain.forEach((n, i) => {
+      const last = i === chain.length - 1, next = chain[i + 1];
+      let keys = keysOf(n);
+      // the key itself was chosen: once is enough (<id>x</id><id/> would return the id only)
+      if (next && next === chain[chain.length - 1]) keys = keys.filter(k => k.name !== next.name);
+      const inner = keys.map(k => leaf(k, modOf(n), escapeHtml(typedVal(k)) || `{${k.name}}`, d + 1));
+      if (last && mode === 'edit') {
+        const lv = (n.children || []).filter(c => c.keyword === 'leaf' && !c.is_key), tv = lv.filter(typedVal);
+        (tv.length ? tv : lv.slice(0, 6)).forEach(c => inner.push(leaf(c, modOf(n), typeof exVal(c) === 'object' ? '' : escapeHtml(String(exVal(c))), d + 1)));
+      }
+      if (last && !inner.length) {
+        const keyOfParent = mode === 'edit' && n.is_key;
+        out.push(leaf(n, mod, keyOfParent ? `{${n.name}}` : '', d));
+        return;
+      }
+      out.push('  '.repeat(d) + `<${n.name}${attr(n, mod)}>`, ...inner);
+      close.unshift('  '.repeat(d) + `</${n.name}>`);
+      mod = modOf(n); d++;
+    });
+    const xml = [...out, ...close].join('\n');
+    return mode === 'edit' ? `<config>\n${xml}\n</config>` : xml;
   }
 
   function renderApiOps(node) {
     const box = document.getElementById('yang-apiops');
     if (!DATA_KW.includes(node.keyword)) { box.innerHTML = ''; return; }
-    const isList = node.keyword === 'list';
-    const writable = node.config !== false;
+    const writable = node.config !== false, entry = typedEntry(node), ncNode = entry || node;
     const ops = [];
-    if (isList) ops.push({m: 'GET', uri: rcUri(node, {keyedTarget: false}), note: 'collection (all entries)'});
-    ops.push({m: 'GET', uri: rcUri(node, {keyedTarget: true}), note: isList ? 'single entry' : ''});
-    if (writable) {
-      ops.push({m: 'POST', uri: rcUri(node, {dropTarget: true}) || '/restconf/data', payload: rcPayload(node), note: 'create under parent'});
-      ops.push({m: 'PUT', uri: rcUri(node, {keyedTarget: true}), payload: rcPayload(node), note: 'replace'});
-      ops.push({m: 'PATCH', uri: rcUri(node, {keyedTarget: true}), payload: rcPayload(node), note: 'merge'});
-      ops.push({m: 'DELETE', uri: rcUri(node, {keyedTarget: true})});
-    }
+    const addOps = (n, group) => {
+      const isList = n.keyword === 'list', typed = isList && keysOf(n).some(typedVal), at = ops.length;
+      if (typed) ops.push({m: 'GET', uri: rcUri(n, {keyedTarget: true}), note: 'single entry, with your key values'});
+      if (isList) ops.push({m: 'GET', uri: rcUri(n, {keyedTarget: false}), note: 'collection (all entries)'});
+      if (!typed) ops.push({m: 'GET', uri: rcUri(n, {keyedTarget: true}), note: isList ? 'single entry' : ''});
+      if (n.config !== false) {
+        ops.push({m: 'POST', uri: rcUri(n, {dropTarget: true}) || '/restconf/data', payload: rcPayload(n), note: 'create under parent'});
+        ops.push({m: 'PUT', uri: rcUri(n, {keyedTarget: true}), payload: rcPayload(n), note: 'replace'});
+        ops.push({m: 'PATCH', uri: rcUri(n, {keyedTarget: true}), payload: rcPayload(n), note: 'merge'});
+        ops.push({m: 'DELETE', uri: rcUri(n, {keyedTarget: true})});
+      }
+      ops.slice(at).forEach(o => { o.node = n; }); ops[at].group = group;
+    };
+    if (entry) addOps(entry, `${entry.name}: the entry you typed the keys of`);
+    addOps(node, entry ? `${node.name}: the node you clicked` : '');
     const mColor = {GET:'#15803d', POST:'#b45309', PUT:'#1d4ed8', PATCH:'#7c3aed', DELETE:'#b91c1c'};
     box.innerHTML = '<div style="font-weight:700; color:#334155; margin-bottom:4px;">API operations</div>' +
-      ops.map((o, i) =>
+      ops.map((o, i) => (o.group ? `<div style="font-size:11px; color:#0e7c9e; font-weight:600; margin:${i ? 8 : 0}px 0 3px;">${escapeHtml(o.group)}</div>` : '') +
         `<div style="display:flex; gap:6px; align-items:flex-start; margin-bottom:4px;">
            <span style="min-width:52px; text-align:center; font-size:10px; font-weight:700; color:#fff; background:${mColor[o.m]}; border-radius:3px; padding:2px 0;">${o.m}</span>
            <div style="flex:1; min-width:0;">
@@ -12006,9 +12047,9 @@ function initV18Yang() {
       const uri = box.querySelector(`.yang-op-uri[data-i="${i}"]`).value;
       const pl = box.querySelector(`.yang-op-payload[data-i="${i}"]`);
       // v1.42.1: node.module was dropped from the compact tree -> "undefined:"
-      const mod = node.augmented_from || treeMeta.module || '';
+      const mod = o.node.augmented_from || treeMeta.module || '';
       return {kind: 'restconf', method: o.m, uri, payload: pl ? pl.value : null,
-              note: `${mod ? mod + ':' : ''}${node.name}${o.note ? ' — ' + o.note : ''}`};
+              note: `${mod ? mod + ':' : ''}${o.node.name}${o.note ? ' — ' + o.note : ''}`};
     });
     // v1.42.3: visual confirmation — the button flips to a ✓ on success
     const flash = (btn, ok) => {
@@ -12036,21 +12077,21 @@ function initV18Yang() {
     allBtn.addEventListener('click', () => addItems(collect(ops.map((_, i) => i)), allBtn));
     const ncgBtn = document.getElementById('yang-op-ncget');
     ncgBtn.addEventListener('click', async () => {
-      const payload = ncXml(node, 'get');
+      const payload = ncXml(ncNode, 'get');
       await addItems([{kind: 'netconf', operation: 'get', payload,
-                 note: `${node.augmented_from || treeMeta.module}:${node.name} — subtree filter`}], ncgBtn);
+                 note: `${ncNode.augmented_from || treeMeta.module}:${ncNode.name} — subtree filter`}], ncgBtn);
       // v1.44.1: also LOAD it into the RPC editor and show the tab — the ✓ used
       // to be the only feedback, with the result saved out of sight.
       loadIntoNcEditor('get', payload,
-        'Loaded the get filter for ' + node.name + ' into the RPC editor — ▶ Run RPC');
+        'Loaded the get filter for ' + ncNode.name + ' into the RPC editor — ▶ Run RPC');
     });
     const editBtn = document.getElementById('yang-op-ncedit');
     if (editBtn) editBtn.addEventListener('click', async () => {
-      const payload = ncXml(node, 'edit');
+      const payload = ncXml(ncNode, 'edit');
       await addItems([{kind: 'netconf', operation: 'edit-config', payload,
-                 note: `${node.augmented_from || treeMeta.module}:${node.name} — edit-config skeleton`}], editBtn);
+                 note: `${ncNode.augmented_from || treeMeta.module}:${ncNode.name} — edit-config skeleton`}], editBtn);
       loadIntoNcEditor('edit-config', payload,
-        'Loaded the edit-config skeleton for ' + node.name + ' into the RPC editor — review, then ▶ Run RPC');
+        'Loaded the edit-config skeleton for ' + ncNode.name + ' into the RPC editor — review, then ▶ Run RPC');
     });
   }
 
@@ -12105,6 +12146,9 @@ function initV18Yang() {
     try { const d = await api('/api/yang/apis'); apis = (d.apis || []).filter(a => a.kind === (which === 'rc' ? 'restconf' : 'netconf')); }
     catch (e) { box.innerHTML = ''; setStatus(e.message, true); return; }
     if (!apis.length) { box.innerHTML = '<div style="color:#94a3b8; font-size:13px;">Nothing collected yet — select a node in Explore-YANG and use “API operations”.</div>'; return; }
+    // 1.95.1: XML one element per line, so that parent and child are easy to see; the box is as high as its text
+    const yShow = a => which === 'nc' ? prettyXml(a.payload || '') : (a.payload || '');
+    const yRows = a => Math.min(24, Math.max(4, yShow(a).split('\n').length + 1));
     const mColor = {GET:'#15803d', POST:'#b45309', PUT:'#1d4ed8', PATCH:'#7c3aed', DELETE:'#b91c1c'};
     box.innerHTML = apis.map(a => `
       <div class="yang-api-item" data-id="${a.id}" data-method="${escapeHtml(a.method || 'GET')}" style="border:1px solid #e2e8f0; border-radius:6px; padding:8px; margin-bottom:8px;">
@@ -12120,13 +12164,19 @@ function initV18Yang() {
           ${which === 'nc' ? `<button class="small yang-api-load" data-id="${a.id}" title="Load into the RPC editor above">⬆ Load</button>` : ''}
           <button class="small yang-api-save" data-id="${a.id}">💾</button>
         </div>
-        ${a.payload ? `<details style="margin-top:4px;"><summary style="font-size:11px; color:#64748b; cursor:pointer;">payload <button class="small yang-api-copy" data-what="payload" title="Copy the payload" style="font-size:10px; padding:0 6px;">📋 copy</button></summary><textarea class="yang-api-payload" rows="7" style="width:100%; font-family:ui-monospace,monospace; font-size:11px; box-sizing:border-box;">${escapeHtml(a.payload)}</textarea></details>` : ''}
+        ${a.payload ? `<details style="margin-top:4px;"><summary style="font-size:11px; color:#64748b; cursor:pointer;">payload <button class="small yang-api-copy" data-what="payload" title="Copy the payload" style="font-size:10px; padding:0 6px;">📋 copy</button></summary><textarea class="yang-api-payload" rows="${yRows(a)}" style="width:100%; font-family:ui-monospace,monospace; font-size:11px; box-sizing:border-box;">${escapeHtml(yShow(a))}</textarea></details>` : ''}
         ${which === 'rc' && rcRunMode === 'curl' ? `<details class="yang-api-curl-wrap" style="margin-top:4px;"><summary style="font-size:11px; color:#0e7c9e; cursor:pointer;">curl command <button class="small yang-api-curlcopy" data-id="${a.id}" style="font-size:10px; padding:0 6px;">📋 copy</button></summary><pre class="yang-api-curl" style="margin:4px 0 0; white-space:pre-wrap; word-break:break-all; background:#0f172a; color:#a7f3d0; font-size:11px; padding:8px; border-radius:4px;"></pre></details>` : ''}
         ${which === 'rc' && a.note ? `<div style="font-size:10px; color:#94a3b8; margin-top:2px;">${escapeHtml(a.note)}</div>` : ''}
         <pre class="yang-api-result resizable" style="display:none; margin-top:6px; height:280px; min-height:100px; overflow:auto; background:#0f172a; color:#e2e8f0; font-size:11px; padding:8px; border-radius:4px;"></pre>
       </div>`).join('');
 
     apiListFilter(which);
+    // 1.95.1: the payload is the same editor as "RPC (editable)": colours, check, ✨ Format. Made when the payload is opened.
+    box.querySelectorAll('.yang-api-payload').forEach(t => t.closest('details').addEventListener('toggle', (e) => {
+      if (!e.target.open || !window.HiEd) return;
+      const cm = HiEd.attach(t, { lang: which === 'nc' ? 'xml' : 'payload' });
+      if (cm) cm.refresh();
+    }));
     box.querySelectorAll('.yang-api-save').forEach(b => b.addEventListener('click', async () => {
       const item = b.closest('.yang-api-item');
       const fields = {};
