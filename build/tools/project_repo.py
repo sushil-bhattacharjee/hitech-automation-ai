@@ -161,7 +161,7 @@ def _gh(link: dict) -> str:
 
 def _download(link: dict, token: str) -> tuple[str, dict, list]:
     """The branch as an archive -> (commit, {path: bytes}, [paths left out])."""
-    b = link["branch"]
+    b, big = link["branch"], 5 if link.get("big") else 1   # big: a repo of YANG models
     if link["host"] == "gitlab.com":
         url = f"{_gl(link)}/repository/archive.tar.gz?sha={quote(b, safe='')}"
     elif token:
@@ -175,8 +175,8 @@ def _download(link: dict, token: str) -> tuple[str, dict, list]:
             raise _err(r, "download", bool(token))
         for chunk in r.iter_bytes():
             buf.write(chunk)
-            if buf.tell() > MAX_DOWNLOAD:
-                raise RepoError("the repo is larger than 20 MB")
+            if buf.tell() > MAX_DOWNLOAD * big:
+                raise RepoError(f"the repo is larger than {20 * big} MB")
     buf.seek(0)
     files, left, total = {}, [], 0
     try:
@@ -189,8 +189,8 @@ def _download(link: dict, token: str) -> tuple[str, dict, list]:
                     left.append(rel)
                     continue
                 total += m.size
-                if total > MAX_TOTAL or len(files) >= MAX_FILES:
-                    raise RepoError("the repo is too big for a project (2000 files, 60 MB)")
+                if total > MAX_TOTAL * big or len(files) >= MAX_FILES * big:
+                    raise RepoError(f"the repo is too big ({2000 * big} files, {60 * big} MB)")
                 files[rel] = tf.extractfile(m).read()
             commit = (tf.pax_headers or {}).get("comment", "")   # git archive writes the commit here
     except tarfile.TarError:

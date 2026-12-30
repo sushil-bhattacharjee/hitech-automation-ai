@@ -25,6 +25,7 @@
 <script src="/static/hitech-size.js"></script>
 <script src="/static/hitech-layout.js"></script>
 <script src="/static/hitech-repo.js"></script>
+<script src="/static/hitech-content.js"></script>
 <!-- v1.18.0: jq compiled to wasm (browser-side response filtering). 404s harmlessly if absent → Server engine still works. -->
 <script src="/static/jq/jq.js"></script>
 <style>
@@ -782,6 +783,7 @@ header .app-sep{opacity:.45;font-weight:400}
       <div class="rc-coll-controls" style="display:flex; gap:4px; flex-wrap:wrap; padding:2px 10px 6px;">
         <button class="small rc-nf" data-scope="netconf">+ Folder</button>
         <button class="small rc-sv" data-scope="netconf" style="background:#2563eb;color:#fff;border-color:#2563eb;" title="Save the current request into a folder">💾 Save →</button>
+        <button class="small" type="button" onclick="HiContent.open('netconf')" title="The hiTech007 content (new things arrive by themselves), and your own GitLab or GitHub repo">⎇ Git</button>
       </div>
       <div class="rc-coll-body" style="flex:1; overflow:auto; padding:4px 6px;"><div id="rc-tree-netconf"></div></div>
       <div class="rc-coll-msg" id="rc-msg-netconf" style="padding:4px 10px; font-size:10px; color:#64748b;">right-click · drag to move</div>
@@ -795,7 +797,7 @@ header .app-sep{opacity:.45;font-weight:400}
         <button class="small rc-nf" data-scope="restconf">+ Folder</button>
         <button class="small rc-sv" data-scope="restconf" style="background:#2563eb;color:#fff;border-color:#2563eb;" title="Save the current request into a folder">💾 Save →</button>
         <button class="small" type="button" onclick="pmDownload(RC_CTRLS.restconf.findNode('root'), 'RESTCONF')" title="Download all RESTCONF requests as a Postman v2.1 collection (.json) — Bruno imports it too. Right-click a folder or request to export just that.">⤓ Export</button>
-        <button class="small" type="button" onclick="gitOpen()" title="Pull the hiTech007 standard collections, or pull / push your own GitHub repo (Postman / Bruno files)">⎇ Git</button>
+        <button class="small" type="button" onclick="HiContent.open('restconf')" title="The hiTech007 content (new things arrive by themselves), and your own GitLab or GitHub repo">⎇ Git</button>
       </div>
       <div class="rc-coll-body" style="flex:1; overflow:auto; padding:4px 6px;"><div id="rc-tree-restconf"></div></div>
       <div class="rc-coll-msg" id="rc-msg-restconf" style="padding:4px 10px; font-size:10px; color:#64748b;">right-click · drag to move</div>
@@ -808,6 +810,7 @@ header .app-sep{opacity:.45;font-weight:400}
       <div class="rc-coll-controls" style="display:flex; gap:4px; flex-wrap:wrap; padding:2px 10px 6px;">
         <button class="small rc-nf" data-scope="cli">+ Folder</button>
         <button class="small rc-sv" data-scope="cli" style="background:#2563eb;color:#fff;border-color:#2563eb;" title="Save the current request into a folder">💾 Save →</button>
+        <button class="small" type="button" onclick="HiContent.open('cli')" title="The hiTech007 content (new things arrive by themselves), and your own GitLab or GitHub repo">⎇ Git</button>
       </div>
       <div class="rc-coll-body" style="flex:1; overflow:auto; padding:4px 6px;"><div id="rc-tree-cli"></div></div>
       <div class="rc-coll-msg" id="rc-msg-cli" style="padding:4px 10px; font-size:10px; color:#64748b;">right-click · drag to move</div>
@@ -820,6 +823,7 @@ header .app-sep{opacity:.45;font-weight:400}
       <div class="rc-coll-controls" style="display:flex; gap:4px; flex-wrap:wrap; padding:2px 10px 6px;">
         <button class="small rc-nf" data-scope="xpath">+ Folder</button>
         <button class="small rc-sv" data-scope="xpath" style="background:#2563eb;color:#fff;border-color:#2563eb;" title="Save the current request into a folder">💾 Save →</button>
+        <button class="small" type="button" onclick="HiContent.open('xpath')" title="The hiTech007 content (new things arrive by themselves), and your own GitLab or GitHub repo">⎇ Git</button>
       </div>
       <div class="rc-coll-body" style="flex:1; overflow:auto; padding:4px 6px;"><div id="rc-tree-xpath"></div></div>
       <div class="rc-coll-msg" id="rc-msg-xpath" style="padding:4px 10px; font-size:10px; color:#64748b;">right-click · drag to move</div>
@@ -832,6 +836,7 @@ header .app-sep{opacity:.45;font-weight:400}
       <div class="rc-coll-controls" style="display:flex; gap:4px; flex-wrap:wrap; padding:2px 10px 6px;">
         <button class="small rc-nf" data-scope="python">+ Folder</button>
         <button class="small rc-sv" data-scope="python" style="background:#2563eb;color:#fff;border-color:#2563eb;" title="Save the current request into a folder">💾 Save →</button>
+        <button class="small" type="button" onclick="HiContent.open('python')" title="The hiTech007 content (new things arrive by themselves), and your own GitLab or GitHub repo">⎇ Git</button>
       </div>
       <div class="rc-coll-body" style="flex:1; overflow:auto; padding:4px 6px;"><div id="rc-tree-python"></div></div>
       <div class="rc-coll-msg" id="rc-msg-python" style="padding:4px 10px; font-size:10px; color:#64748b;">right-click · drag to move</div>
@@ -1726,7 +1731,7 @@ out-octets = state/counters/out-octets</textarea>
             <button type="button" id="ans-new-dir">＋ Folder</button>
             <button type="button" id="ans-new-role" style="background:#7c3aed">＋ Role</button>
             <button type="button" id="ans-upload">⬆ Upload</button>
-            <button type="button" id="ans-repo" style="background:#c2410c" title="Clone, pull and push this project with GitHub or GitLab">⎇ Repo</button>
+            <button type="button" id="ans-repo" style="background:#c2410c" title="The hiTech007 projects (new ones arrive by themselves), and your own GitLab or GitHub repo">⎇ Git</button>
             <button type="button" id="ans-del" style="background:#dc2626" title="Delete the selected file or folder — select 📁 project/ at the top to delete the whole project">🗑</button>
             <button type="button" id="ans-export" style="background:#0e7490" title="Download the whole project as a .zip">⬇ Zip</button>
             <button type="button" id="ans-import" style="background:#0e7490" title="Upload a .zip as a new project, or into an existing one">⬆ Zip</button>
@@ -1904,7 +1909,7 @@ out-octets = state/counters/out-octets</textarea>
             <button type="button" id="tf-new-file">＋ File</button>
             <button type="button" id="tf-new-dir">＋ Folder</button>
             <button type="button" id="tf-upload">⬆ Upload</button>
-            <button type="button" id="tf-repo" style="background:#c2410c" title="Clone, pull and push this project with GitHub or GitLab">⎇ Repo</button>
+            <button type="button" id="tf-repo" style="background:#c2410c" title="The hiTech007 projects (new ones arrive by themselves), and your own GitLab or GitHub repo">⎇ Git</button>
             <button type="button" id="tf-del" style="background:#dc2626" title="Delete the selected file or folder — select 📁 project/ at the top to delete the whole project">🗑</button>
             <button type="button" id="tf-export" style="background:#0e7490" title="Download the whole project as a .zip">⬇ Zip</button>
             <button type="button" id="tf-import" style="background:#0e7490" title="Upload a .zip as a new project, or into an existing one">⬆ Zip</button>
@@ -2319,6 +2324,7 @@ out-octets = state/counters/out-octets</textarea>
         <a href="#" class="yang-main-tab" data-ytab="rc">RESTCONF-YANG</a>
         <a href="#" class="yang-main-tab" data-ytab="nc">NETCONF-YANG</a>
         <div style="flex:1;"></div>
+        <button class="small" type="button" style="padding:2px 8px; font-size:12px;" onclick="HiContent.open('yang')" title="One repo for all four tabs: YANG files, sets, and the saved requests of RESTCONF-YANG and NETCONF-YANG">⎇ Git</button>
         <button id="yang-sec-collapse" class="small" style="padding:2px 8px; font-size:12px;" title="Collapse every section">⊟ Collapse all</button>
         <button id="yang-sec-expand" class="small" style="padding:2px 8px; font-size:12px;" title="Expand every section">⊞ Expand all</button>
       </div>
@@ -7406,9 +7412,7 @@ function pmExportCurrent() {
   pmDownload({ type: 'request', name: p.name || 'Request', request: p }, p.name);
 }
 
-/* 1.68.0: ⎇ Git — RESTCONF collections from / to GitHub, in the Postman v2.1 files Postman and Bruno import.
-   hiTech007 standard repo: Pull for everyone (no token). My repo: Pull and Push with the user's own token
-   (kept on the server in this account only, never sent back to the page). */
+/* 1.94.0: the RESTCONF tree as Postman v2.1 files, for ⎇ Git (static/hitech-content.js). */
 function gitCollectionsForPush() {
   const root = RC_CTRLS.restconf.findNode('root');
   const out = {}; let count = 0, skipped = 0;
@@ -7424,85 +7428,6 @@ function gitCollectionsForPush() {
     if (r.count) out['RESTCONF.postman_collection.json'] = r.collection;
   }
   return { files: out, count: count, skipped: skipped };
-}
-
-async function gitOpen() {
-  const overlay = document.createElement('div');
-  overlay.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:10000; display:flex; align-items:center; justify-content:center;';
-  const card = document.createElement('div');
-  card.style.cssText = 'background:#0f172a; color:#e2e8f0; border:1px solid #334155; border-radius:10px; width:min(620px,94vw); max-height:88vh; overflow:auto; box-shadow:0 12px 48px rgba(0,0,0,.5); font-size:13px;';
-  const inp = 'width:100%; font-size:13px; padding:6px; margin-top:3px; background:#1e293b; color:#e2e8f0; border:1px solid #334155; border-radius:5px;';
-  card.innerHTML =
-    '<div style="padding:14px 16px; border-bottom:1px solid #1e293b; font-weight:600; display:flex;">⎇ Git — RESTCONF collections' +
-      '<span class="g-x" style="margin-left:auto; cursor:pointer; color:#94a3b8;">✕</span></div>' +
-    '<div style="padding:12px 16px; border-bottom:1px solid #1e293b;">' +
-      '<div style="font-weight:600;">hiTech007 standard</div>' +
-      '<div class="g-std" style="color:#94a3b8; font-size:12px; margin:3px 0 8px;"></div>' +
-      '<button class="small g-pull-std">⤓ Pull standard</button>' +
-      '<div style="color:#64748b; font-size:11.5px; margin-top:6px;">Adds new requests and updates the ones you have not changed; your changes are kept. Edit them freely — you push to your own repo, never to this one.</div>' +
-    '</div>' +
-    '<div style="padding:12px 16px;">' +
-      '<div style="font-weight:600;">My repo <span style="font-weight:400; color:#94a3b8;">(GitHub)</span></div>' +
-      '<label style="display:block; margin-top:8px; color:#94a3b8; font-size:12px;">Repo URL<input class="g-url" placeholder="https://github.com/you/my-collections" style="' + inp + '"></label>' +
-      '<div style="display:flex; gap:8px;">' +
-        '<label style="flex:0 0 140px; margin-top:8px; color:#94a3b8; font-size:12px;">Branch<input class="g-br" value="main" style="' + inp + '"></label>' +
-        '<label style="flex:1; margin-top:8px; color:#94a3b8; font-size:12px;">Token<input class="g-tok" type="password" autocomplete="off" style="' + inp + '"></label>' +
-      '</div>' +
-      '<div style="color:#64748b; font-size:11.5px; margin-top:4px;">GitHub → Settings → Developer settings → Fine-grained token: <b>only this repository</b>, permission <b>Contents: Read and write</b>. Stored in your account only; never shown again.</div>' +
-      '<div style="display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;">' +
-        '<button class="small g-save">Save</button>' +
-        '<button class="small g-del" style="color:#f87171;">Remove</button>' +
-        '<span style="flex:1"></span>' +
-        '<button class="small g-pull">⤓ Pull</button>' +
-        '<button class="small g-push" style="background:#2563eb; color:#fff; border-color:#2563eb;">⤒ Push</button>' +
-      '</div>' +
-      '<input class="g-msg" placeholder="Commit message (optional)" style="' + inp + ' margin-top:8px;">' +
-    '</div>' +
-    '<div class="g-out" style="padding:10px 16px 14px; border-top:1px solid #1e293b; color:#94a3b8; font-size:12px; white-space:pre-wrap; min-height:18px;"></div>';
-  overlay.appendChild(card); document.body.appendChild(overlay);
-  const $ = c => card.querySelector(c), out = $('.g-out');
-  const say = (t, bad) => { out.textContent = t; out.style.color = bad ? '#f87171' : '#94a3b8'; };
-  const close = () => overlay.remove();
-  $('.g-x').onclick = close; overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
-  const post = (u, b) => rcStoreApi(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) });
-  function show(s) {
-    $('.g-std').textContent = 'github.com/' + s.standard.repo + ' (' + s.standard.branch + ')';
-    $('.g-url').value = s.repo ? 'https://github.com/' + s.repo : '';
-    $('.g-br').value = s.branch || 'main';
-    $('.g-tok').value = ''; $('.g-tok').placeholder = s.has_token ? '•••••• saved (type to replace)' : 'github_pat_…';
-    $('.g-push').disabled = !(s.repo && s.has_token); $('.g-pull').disabled = !s.repo;
-  }
-  show(await rcStoreApi('/api/git-remote'));
-  function pulled(d) {
-    if (!d.ok) return say(d.error || 'pull failed', true);
-    RC_CTRLS.restconf.applyResult({ ok: true, tree: d.tree });
-    if (typeof rcLoadEnvs === 'function') rcLoadEnvs();
-    say('Pulled ' + d.repo + ' (' + d.branch + '): ' + d.added + ' added, ' + d.updated + ' updated, ' + d.removed +
-        ' removed, ' + d.kept + ' kept (you changed them), ' + d.same + ' unchanged.\nEnvironments: ' + d.envs_added +
-        ' added, ' + d.envs_kept + ' kept (you already have one with that name).');
-  }
-  $('.g-pull-std').onclick = async () => { say('Pulling the standard repo…'); pulled(await post('/api/git-pull', { source: 'standard' })); };
-  $('.g-pull').onclick = async () => { say('Pulling your repo…'); pulled(await post('/api/git-pull', { source: 'mine' })); };
-  $('.g-save').onclick = async () => {
-    const d = await post('/api/git-remote', { url: $('.g-url').value, branch: $('.g-br').value, token: $('.g-tok').value || null });
-    if (!d.ok) return say(d.error, true);
-    show(d); say('Saved.' + (d.has_token ? '' : ' Add a token to push.'));
-  };
-  $('.g-del').onclick = async () => {
-    if (!confirm('Remove your repo and token from this account?')) return;
-    show(await post('/api/git-remote/delete')); say('Removed.');
-  };
-  $('.g-push').onclick = async () => {
-    const c = gitCollectionsForPush();
-    if (!c.count) return say('Nothing to push: no https or curl requests in the RESTCONF tree.', true);
-    say('Pushing ' + c.count + ' requests…');
-    const d = await post('/api/git-push', { collections: c.files, message: $('.g-msg').value });
-    if (!d.ok) return say(d.error || 'push failed', true);
-    say(d.changed ? ('Pushed ' + Object.keys(c.files).length + ' collection file(s), ' + c.count + ' requests' +
-          (c.skipped ? ' (' + c.skipped + ' python skipped)' : '') + ' → ' + d.repo + ' ' + d.branch + ' @ ' + d.commit +
-          (d.deleted ? ', ' + d.deleted + ' old file(s) removed' : '') + '\n' + d.url)
-        : 'Nothing changed — ' + d.repo + ' is already up to date.');
-  };
 }
 
 /* ---------- back-compat shims used elsewhere ---------- */
@@ -9876,6 +9801,9 @@ function initV18Yang() {
   document.getElementById('yang-mod-filter').addEventListener('input', renderModuleList);
   modSel.addEventListener('dblclick', () => document.getElementById('yang-load-btn').click());  // v1.32.0
   setTimeout(() => { try { loadSets(); } catch (e) {} }, 400);  // v1.33.0: populate sets on startup
+  window.yangReload = async () => {                              // 1.94.0: after a pull (hitech-content.js)
+    await loadRepos(currentRepo()); await loadSets(currentSet()); renderApiList('rc'); renderApiList('nc');
+  };
 
   // ================= v1.33.0: sub-tabs =================
   document.querySelectorAll('.yang-main-tab[data-ytab]').forEach(tab => {
@@ -13149,9 +13077,11 @@ function copyPlain(text, b) {
     PROJ = sel.value || '';
     await loadTree();
   }
-  $('ans-repo').onclick = () => HiRepo.open('ansible', {      // 1.83.0
+  $('ans-repo').onclick = () => HiContent.open('ansible');
+  HiContent.register('ansible', {      // 1.94.0; HiRepo (one repo per project) uses it too
     project: () => PROJ, dirty: () => !!(SPLIT ? SPLIT.anyDirty() : dirty),
-    reload: async (name) => { LS('hitech.ans.proj', name); CUR = ''; SELDIR = ''; if (SPLIT) SPLIT.clearAll(); else setEditor(null); await loadProjects(name); } });
+    reload: async (name) => { LS('hitech.ans.proj', name); CUR = ''; SELDIR = ''; if (SPLIT) SPLIT.clearAll(); else setEditor(null); await loadProjects(name); },
+    refresh: () => loadProjects(PROJ) });
   $('ans-proj').onchange = async () => {
     if ((SPLIT ? SPLIT.anyDirty() : dirty) && !confirm('Discard unsaved changes?')) { $('ans-proj').value = PROJ; return; }
     PROJ = $('ans-proj').value; LS('hitech.ans.proj', PROJ); CUR = ''; SELDIR = ''; if (SPLIT) SPLIT.clearAll(); else setEditor(null); await loadTree();
@@ -13629,9 +13559,11 @@ function copyPlain(text, b) {
     PROJ = sel.value || '';
     await loadTree();
   }
-  $('tf-repo').onclick = () => HiRepo.open('terraform', {      // 1.83.0
+  $('tf-repo').onclick = () => HiContent.open('terraform');
+  HiContent.register('terraform', {      // 1.94.0; HiRepo (one repo per project) uses it too
     project: () => PROJ, dirty: () => !!(SPLIT ? SPLIT.anyDirty() : dirty),
-    reload: async (name) => { LS('hitech.tf.proj', name); CUR = ''; SELDIR = ''; if (SPLIT) SPLIT.clearAll(); else setEditor(null); await loadProjects(name); } });
+    reload: async (name) => { LS('hitech.tf.proj', name); CUR = ''; SELDIR = ''; if (SPLIT) SPLIT.clearAll(); else setEditor(null); await loadProjects(name); },
+    refresh: () => loadProjects(PROJ) });
   $('tf-proj').onchange = async () => {
     if ((SPLIT ? SPLIT.anyDirty() : dirty) && !confirm('Discard unsaved changes?')) { $('tf-proj').value = PROJ; return; }
     PROJ = $('tf-proj').value; LS('hitech.tf.proj', PROJ); CUR = ''; SELDIR = ''; if (SPLIT) SPLIT.clearAll(); else setEditor(null); await loadTree();

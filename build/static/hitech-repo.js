@@ -30,7 +30,7 @@ window.HiRepo = (function () {
     } catch (e) { return { ok: false, error: 'the server did not answer' }; }
   }
 
-  const TOKEN = 'Only for a private repo, or to push. <b>GitLab:</b> Settings → Access tokens → scope <b>api</b>. ' +
+  const TOKEN = 'Only for a private repo, or to push. <b>GitLab:</b> your picture → Edit profile → Personal access tokens → scope <b>api</b> (free plan too). ' +
     '<b>GitHub:</b> fine-grained token for this repo only, <b>Contents: Read and write</b>. It is kept in your account only and never shown again.';
   const form = (name) =>
     '<label>Repo address<input class="r-url" placeholder="https://gitlab.com/you/my-project  or  https://github.com/you/my-project" spellcheck="false"></label>' +

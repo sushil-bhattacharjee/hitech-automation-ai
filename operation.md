@@ -438,3 +438,31 @@ NetBox says how the network **should** be, the device how it **is**. AI Chat (�
 
 Ask: *"Does cat8Kv71 match NetBox?"*, *"What should the config of nx9K73 be? Which lines are missing?"*. Nothing in NetBox is
 changed from here, and a repair on a device waits for your Approve.
+
+## Git: the hiTech007 content and your own repo
+
+Saved requests and projects come by themselves from the public GitLab group https://gitlab.com/software-ai (one repo per page: `restconf`,
+`cml-api`, `netbox-api`, `netconf`, `netmiko` for the CLI page, `xpath`, `python`, `yang`, `ansible`, `terraform`). No account is needed. The page checks when it opens and every
+5 minutes.
+
+Click **⎇ Git** on the page and choose:
+
+| Choice | What you get |
+|---|---|
+| hiTech007 repo | our content, always the newest |
+| hiTech007 repo + my own repo | ours, and you push your work to your own repo or to your fork of ours |
+| Only my own repo | your repo only; our content that you did not change is taken away |
+
+What you changed is never overwritten: the window shows that a new version is available, and you take it or keep yours. What you deleted stays
+deleted; **Bring back** gets it again.
+
+**Your own repo:** type its address and a token (GitLab: scope `api`; GitHub: Contents read and write), or type a GitLab token and click **Fork the
+hiTech007 repo for me**. Then tick folders and click **⤒ Push**. Passwords and tokens in saved requests are not pushed.
+
+**Several places, one repo** (home, laptop, website): click **⤓ Pull** to get what you pushed from another place. If you forget, **⤒ Push** sees it
+and asks: pull then push, only pull, or cancel. If the same thing was changed in both places, nothing is pushed until you choose **Take the new
+versions** or **Keep mine**.
+
+**Files in a repo:** saved requests: one JSON file per top folder (RESTCONF: a Postman v2.1 collection, so Postman and Bruno read it too).
+Ansible and Terraform: one top folder per project. YANG: `models/<repository>/*.yang`, `sets/`, and the saved requests of RESTCONF-YANG and
+NETCONF-YANG (Explore-YANG keeps nothing).

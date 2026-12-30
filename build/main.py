@@ -106,7 +106,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.93.0"
+APP_VERSION = "hitech_automation_ai.1.94.0"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -3285,74 +3285,6 @@ def api_rc_tree_import(req: RcTreeImport):
     return {"ok": True, "tree": tree}
 
 
-# ----------------------------------------------------------- 1.68.0: Git (GitHub) for RESTCONF collections
-from tools import git_sync as _git
-
-
-class GitRemoteReq(BaseModel):
-    url: str
-    branch: str = "main"
-    token: Optional[str] = None
-
-
-class GitPullReq(BaseModel):
-    source: str = "standard"          # "standard" (hiTech007 repo, no token) or "mine"
-
-
-class GitPushReq(BaseModel):
-    collections: dict
-    message: str = ""
-
-
-def _git_guard(repo_hosts=("https://api.github.com/", "https://codeload.github.com/")):
-    if _pg.PUBLIC_MODE:
-        for u in repo_hosts:
-            _pg.check_url(u)
-
-
-@app.get("/api/git-remote")
-def api_git_remote():
-    return {"ok": True, **_git.public_settings()}
-
-
-@app.post("/api/git-remote")
-def api_git_remote_save(req: GitRemoteReq):
-    try:
-        return {"ok": True, **_git.save_settings(req.url, req.branch, req.token)}
-    except _git.GitSyncError as e:
-        return {"ok": False, "error": str(e)}
-
-
-@app.post("/api/git-remote/delete")
-def api_git_remote_delete():
-    _git.delete_settings()
-    return {"ok": True, **_git.public_settings()}
-
-
-@app.post("/api/git-pull")
-async def api_git_pull(req: GitPullReq):
-    try:
-        _git_guard()
-        _audit.log_event("git_pull", source=req.source)
-        return {"ok": True, **(await _git.pull("standard" if req.source == "standard" else "mine"))}
-    except (_git.GitSyncError, _pg.BlockedAddress) as e:
-        return {"ok": False, "error": str(e)}
-    except Exception as e:
-        return {"ok": False, "error": f"pull failed: {type(e).__name__}: {str(e)[:200]}"}
-
-
-@app.post("/api/git-push")
-async def api_git_push(req: GitPushReq):
-    try:
-        _git_guard()
-        _audit.log_event("git_push", files=len(req.collections or {}))
-        return {"ok": True, **(await _git.push(req.collections, req.message))}
-    except (_git.GitSyncError, _pg.BlockedAddress) as e:
-        return {"ok": False, "error": str(e)}
-    except Exception as e:
-        return {"ok": False, "error": f"push failed: {type(e).__name__}: {str(e)[:200]}"}
-
-
 @app.post("/api/rc-tree/move")
 def api_rc_tree_move(req: RcTreeMove):
     scope = _scope_of(req); tree = _rc_tree.load_tree(scope)
@@ -5220,6 +5152,85 @@ def api_repo_pull(req: RepoReq):
 @app.post("/api/project-repo/push")
 def api_repo_push(req: RepoReq):
     return _repo_call(req, "push", lambda: _repo.push(req.kind, req.project, req.message, req.allow_secrets))
+
+
+# ------------------------------------------------------------------ 1.94.0: the hiTech007 content repos (gitlab.com/software-ai) and the user's own
+from tools import content_repos as _content
+
+
+class ContentReq(BaseModel):
+    kind: str = ""
+    mode: str = "default"
+    url: str = ""
+    branch: str = ""
+    token: str = ""
+    message: str = ""
+    take: list[str] = Field(default_factory=list)
+    restore: bool = False
+    tops: list[str] = Field(default_factory=list)
+    remove: list[str] = Field(default_factory=list)
+    collections: dict = Field(default_factory=dict)
+    envs: bool = False
+    allow_secrets: bool = False
+    pull_first: bool = False
+
+
+def _content_call(event: str, kind: str, fn, net: bool = True):
+    try:
+        if net and _pg.PUBLIC_MODE:
+            for h in sorted(_repo.HOSTS):
+                _pg.check_url(f"https://{h}/")
+        if event not in ("status", "check"):
+            _audit.log_event("content_repo_" + event, kind=kind)                           # no address, no token
+        return fn()
+    except (_repo.RepoError, _ans.AnsError, _tf.TfError, _pg.BlockedAddress) as e:
+        return {"ok": False, "error": str(e)}
+    except httpx.HTTPError as e:
+        return {"ok": False, "error": f"cannot reach the site: {type(e).__name__}"}
+    except Exception as e:
+        log.error("content repo %s failed: %s", event, type(e).__name__)
+        return {"ok": False, "error": f"{event} failed: {type(e).__name__}"}
+
+
+@app.get("/api/content-repos")
+def api_content_status(kind: str):
+    return _content_call("status", kind, lambda: _content.status(kind), net=False)
+
+
+@app.post("/api/content-repos/check")
+def api_content_check():
+    return _content_call("check", "", _content.check)
+
+
+@app.post("/api/content-repos/set")
+def api_content_set(req: ContentReq):
+    return _content_call("set", req.kind, lambda: _content.set_repo(req.kind, req.mode, req.url, req.branch, req.token))
+
+
+@app.post("/api/content-repos/unlink")
+def api_content_unlink(req: ContentReq):
+    return _content_call("unlink", req.kind, lambda: _content.unlink(req.kind), net=False)
+
+
+@app.post("/api/content-repos/fork")
+def api_content_fork(req: ContentReq):
+    return _content_call("fork", req.kind, lambda: _content.fork(req.kind, req.token))
+
+
+@app.post("/api/content-repos/pull")
+def api_content_pull(req: ContentReq):
+    return _content_call("pull", req.kind, lambda: _content.pull(req.kind, req.take, req.restore))
+
+
+@app.post("/api/content-repos/keep")
+def api_content_keep(req: ContentReq):
+    return _content_call("keep", req.kind, lambda: _content.keep(req.kind))
+
+
+@app.post("/api/content-repos/push")
+def api_content_push(req: ContentReq):
+    return _content_call("push", req.kind, lambda: _content.push(req.kind, req.tops, req.remove, req.message,
+                                                                 req.collections, req.envs, req.allow_secrets, req.pull_first))
 
 
 # ------------------------------------------------------------------ 1.84.0: help while you type (static/hitech-smart.js)

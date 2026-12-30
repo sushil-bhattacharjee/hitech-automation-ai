@@ -1,3 +1,20 @@
+## hitech_automation_ai.1.94.0 — 2026-12-31
+
+**The hiTech007 content arrives by itself.** Saved requests and projects come from the public GitLab group `software-ai`, one repo per kind:
+`restconf`, `cml-api`, `netbox-api`, `netconf`, `netmiko` (CLI page), `xpath`, `python`, `yang`, `ansible`, `terraform`.
+
+- Checked when the page opens and every 5 minutes. New things are added, things you did not change are updated, **what you changed stays yours**
+  (the page tells you there is a newer version), what you deleted does not come back unless you ask.
+- **⎇ Git** (now on NETCONF, RESTCONF, CLI, XPath, Python, YANG, Ansible and Terraform): use the hiTech007 repo, that one **and** your own, or only your
+  own. Your own can be a GitLab or GitHub repo, or a fork of ours made with one click.
+- **Push** the folders you tick to your own repo. Passwords and tokens in saved requests are replaced by `{{password}}` / `{{token}}`; a password in
+  Python code or a project file stops the push until you say yes.
+- **The same repo in several places** (home, laptop, website): **⤓ Pull** is beside ⤒ Push. When the repo has something newer, Push asks first:
+  pull then push, only pull, or cancel. A thing changed in both places stops the push until you choose which version to keep.
+- **YANG is one repo for its four tabs**: the YANG files, the sets, and the saved requests of RESTCONF-YANG and NETCONF-YANG.
+- One repo per project (1.83.0) is still there: ⎇ Git → One repo per project.
+- The GitHub repo of the old RESTCONF ⎇ Git window moves over by itself; `tools/git_sync.py` and `/api/git-*` are gone.
+
 ## hitech_automation_ai.1.93.0 — 2026-12-31
 
 - **AI Chat shows what the agent uses, step by step**: tokens in and out, cost and tokens/s of every model call; the total of the question at the end.
