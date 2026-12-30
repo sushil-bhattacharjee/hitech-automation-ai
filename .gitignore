@@ -11,3 +11,4 @@ __pycache__/
 .venv/
 .vansible/
 .vterraform/
+.pytest_cache/

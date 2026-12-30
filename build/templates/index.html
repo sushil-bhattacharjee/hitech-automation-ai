@@ -1686,6 +1686,9 @@ out-octets = state/counters/out-octets</textarea>
       <details><summary>RAG behavior in v1.8</summary>
         <p style="font-size:12px; color:#475569; padding:6px 0;">When "Use RAG" is checked in agentic chat, the server fetches top-5 corpus chunks for your prompt and prepends them to the system prompt before the agent loop starts. The agent's <code>search_corpus</code> tool is still available for follow-up queries.</p>
       </details>
+      <details><summary>LangGraph (1.92.0)</summary>
+        <p style="font-size:12px; color:#475569; padding:6px 0;">With <strong>🤖 Agentic</strong> the agent runs as a LangGraph graph (<strong>🕸 LangGraph</strong> is ticked): model → tools → approval → apply → check. A change that waits for Approve is saved, so it is still there after a reload or a restart (12 hours). After Approve the app reads the device again and compares it with the change, without AI; if something is missing, the AI may propose a correction, three times at most, each with your Approve. Changes use the transport that you name, NETCONF when you name none. Untick it for the older agent.</p>
+      </details>
       <details><summary>Stop button behavior</summary>
         <p style="font-size:12px; color:#475569; padding:6px 0;">Clicking Stop during an agent run posts to <code>/api/agent-cancel</code> with the run_id. The agent loop checks the cancellation flag at every iteration boundary and tool-dispatch boundary. Any tool call already in-flight will finish; the loop exits cleanly with <code>stopped_reason="cancelled"</code> immediately after.</p>
       </details>
@@ -2830,6 +2833,11 @@ out-octets = state/counters/out-octets</textarea>
       <input id="chat-use-agent" type="checkbox">
       🤖 Agentic
     </label>
+    <!-- 1.92.0: the LangGraph agent (agent_graph.py); unticked = the older loop -->
+    <label style="margin-left:10px; display:none;" id="chat-graph-wrap" title="Run the agent as a LangGraph graph. A change that waits for Approve survives a restart, and after Approve the app reads the device again to check the change.">
+      <input id="chat-use-graph" type="checkbox">
+      🕸 LangGraph
+    </label>
     <!-- v1.51.2: Cisco Modeling Labs (cml-mcp) status — click to re-check / reconnect -->
     <span id="chat-cml-status" class="cml-pill" style="display:none;" title="Cisco Modeling Labs (cml-mcp)"><span class="cml-dot"></span> CML</span>
     <!-- 1.88.0: NetBox (source of truth) status — click to re-check -->
@@ -3841,10 +3849,11 @@ function renderAgentTrace(result, skip = 0) {
       const truncated = out.length > 4000 ? out.slice(0, 4000) + '\n... [truncated for display]' : out;
       const tStr = step.elapsed_seconds != null ? ` <span style="font-weight:normal; opacity:0.6;">(${step.elapsed_seconds.toFixed(1)}s)</span>` : '';
       // 1.74.4: the result of Approve / Reject is shown open, green or red
-      const decided = /^User (approved|REJECTED) proposal/.test(out);
-      const ok = decided && out.startsWith('User approved') && !step.is_error;
-      const dIcon = ok ? '✅ Applied' : (out.startsWith('User REJECTED') ? '❌ Rejected' : '❌ Failed');
-      parts.push(`<div class="agent-step ${cls}"${decided ? ` style="border-left:4px solid ${ok ? '#16a34a' : '#dc2626'}"` : ''}>`);
+      const checked = step.tool_name === 'check on the device';                  // 1.92.0: LangGraph read the device again
+      const decided = checked || /^User (approved|REJECTED) proposal/.test(out);
+      const ok = decided && (checked ? out.startsWith('✔') : out.startsWith('User approved')) && !step.is_error;
+      const dIcon = checked ? (ok ? '✅ Checked' : step.is_error ? '❌ Checked' : 'ℹ️ Checked') : ok ? '✅ Applied' : (out.startsWith('User REJECTED') ? '❌ Rejected' : '❌ Failed');
+      parts.push(`<div class="agent-step ${cls}"${decided ? ` style="border-left:4px solid ${ok ? '#16a34a' : checked && !step.is_error ? '#64748b' : '#dc2626'}"` : ''}>`);
       parts.push(`<details ${(step.is_error || decided) ? 'open' : ''}>`);
       parts.push(`<summary class="step-title">${decided ? dIcon + ' — ' : icon + ' '}Tool result: <code>${escapeHtml(step.tool_name)}</code>${tStr}</summary>`);
       parts.push(`<pre>${escapeHtml(truncated)}</pre>`);
@@ -3985,6 +3994,33 @@ function closeApprovalModal() {
   CURRENT_APPROVAL_RUN_ID = null;
 }
 
+// 1.92.0: LangGraph. The tick box is there when it is installed; changes that wait for Approve come back after a reload or a restart.
+let GRAPH_HERE = false;
+function showGraphBox() {
+  document.getElementById('chat-graph-wrap').style.display =
+    GRAPH_HERE && document.getElementById('chat-use-agent').checked ? '' : 'none';
+}
+async function loadWaitingChanges() {
+  let d;
+  try {
+    const r = await fetch('/api/agent/waiting', { cache: 'no-store' });
+    if (!r.ok) return;                                   // not signed in, or the AI part is not installed
+    d = await r.json();
+  } catch { return; }
+  GRAPH_HERE = d.graph;
+  showGraphBox();
+  for (const w of d.waiting) {
+    if (document.querySelector(`[data-waiting="${w.run_id}"]`)) continue;
+    const when = new Date(w.saved * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    appendMessageHtml('assistant', `<div data-waiting="${w.run_id}">⏸ <strong>A change still waits for your decision</strong> (${when}, ` +
+      `${escapeHtml(w.pending_proposal.device_name || '')}): ${escapeHtml(w.pending_proposal.summary || '')}<br>` +
+      `<button class="small" style="margin-top:6px;">Open it</button></div>`);
+    document.querySelector(`[data-waiting="${w.run_id}"] button`).addEventListener('click', () => {
+      openApprovalModal(w.run_id, w.pending_proposal);
+    });
+  }
+}
+
 async function submitApprovalDecision(approved) {
   if (!CURRENT_APPROVAL_RUN_ID) {
     closeApprovalModal();
@@ -4015,6 +4051,7 @@ async function submitApprovalDecision(approved) {
       const data = await r.json();
       const traceHtml = renderAgentTrace(data, TRACE_SHOWN[runId] || 0);   // 1.74.2: only the new steps
       if (data.run_id && data.trace) TRACE_SHOWN[data.run_id] = data.trace.length;  // in case it pauses again
+      document.querySelector(`[data-waiting="${runId}"] button`)?.remove();      // 1.92.0: decided
       const finalText = data.final_answer || (approved ? '(committed)' : '(rejected)');
       appendMessageHtml('assistant', traceHtml + renderMarkdownToHTML(finalText));
       showFinalCost(data.total_cost_usd, { runId, waiting: data.stopped_reason === 'awaiting_approval' });
@@ -4246,6 +4283,7 @@ async function sendChat() {
         max_iterations: 8,
         max_tokens: getCurrentMaxTokens(),    // v1.7.0
         num_ctx: getCurrentNumCtx(),       // v1.10.0 (issue-5)
+        engine: GRAPH_HERE && document.getElementById('chat-use-graph').checked ? 'graph' : 'loop',   // 1.92.0
       };
       const r = await fetch('/api/chat-agent', {
         ...fetchOpts,
@@ -12687,7 +12725,11 @@ document.addEventListener('DOMContentLoaded', () => {
   // v1.3.1: Token counter updates as you type/toggle
   document.getElementById('chat-input').addEventListener('input', updateTokenCounter);
   document.getElementById('chat-use-rag').addEventListener('change', updateTokenCounter);
-  document.getElementById('chat-use-agent').addEventListener('change', () => { updateTokenCounter(); loadAiCost(); });
+  document.getElementById('chat-use-agent').addEventListener('change', () => { updateTokenCounter(); loadAiCost(); showGraphBox(); });
+  const useGraph = document.getElementById('chat-use-graph');                    // 1.92.1: on, until you untick it
+  useGraph.checked = localStorage.getItem('chat_langgraph') !== '0';
+  useGraph.addEventListener('change', () => localStorage.setItem('chat_langgraph', useGraph.checked ? '1' : '0'));
+  loadWaitingChanges();
   document.getElementById('chat-model-b').addEventListener('change', renderCostBar);
   // Initial render
   setTimeout(updateTokenCounter, 200);

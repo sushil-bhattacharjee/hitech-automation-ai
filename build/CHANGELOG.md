@@ -1,3 +1,34 @@
+## hitech_automation_ai.1.92.2 — 2026-12-30
+
+Tested on a real nx9K73 (NX-OS 10.4) with gpt-oss:20b.
+
+- **AI Chat can change a Nexus by RESTCONF.** Before, every change was refused: a Nexus wants another content type, and the body without `System` around it.
+- **The AI knows how NX-OS is different**: a question about a Nexus brings a short guide with it (paths, namespace, IP addresses in ipv4-items). IOS XE
+  paths on a Nexus are stopped with that guide, before the device is asked.
+- The approval window and the check after Approve read only the entries of the change, never the whole System.
+- **Save to startup only when you ask for it** (CLI, LangGraph agent). A small model added it by itself.
+- `<config>` with the wrong namespace is put right instead of failing.
+- The AI cannot delete all loopbacks or all VLANs of a Nexus at once, only one entry.
+
+## hitech_automation_ai.1.92.1 — 2026-12-30
+
+Tested on a real cat8Kv with gpt-oss:20b: a loopback created and deleted by NETCONF, RESTCONF and CLI.
+
+- **🕸 LangGraph is ticked by default.** Untick it and the older agent runs; the page remembers it.
+- **The AI cannot delete or replace a whole section any more**, for example all interfaces. A small model proposed that once, to remove one loopback.
+  Such a proposal is refused before it reaches the approval window (both agents).
+- **NETCONF on a device without the candidate datastore** (normal for IOS XE): the check of the XML is skipped and the AI goes on. Before, it gave up.
+- **JSON with a forgotten bracket is repaired** before the approval window shows it. Small models often made this mistake in RESTCONF changes.
+- LangGraph: the check after a delete was wrong when nothing is left; an empty answer or a broken tool call of a local model is asked once more.
+
+## hitech_automation_ai.1.92.0 — 2026-12-30
+
+- **AI Chat: the agent as a LangGraph graph**, a new tick box beside 🤖 Agentic. Off by default: the normal agent is not changed.
+- With it, a change that waits for Approve is still there after a page reload or a restart of the app (12 hours), and it is applied once only.
+- After Approve the app reads the device again and compares it with the change, without AI: ✅ or ❌ with what is missing. The AI may then
+  propose a correction, three times at most, each with your Approve.
+- Changes use the transport that you name in the question, NETCONF when you name none. New package: `langgraph` (requirements-ai.txt).
+
 ## hitech_automation_ai.1.91.4 — 2026-12-30
 
 - **YANG: a module is parsed once.** The finished tree is saved, so it opens in a second or two, also after a restart of the app. It is parsed

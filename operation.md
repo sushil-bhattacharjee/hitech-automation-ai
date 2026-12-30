@@ -382,6 +382,29 @@ Ollama's own copy, if you have one, is called `gpt-oss:120b` (with `:`) and runs
 
 On your own machine, with your own Google account: [gpt-oss-120b.md](gpt-oss-120b.md), step by step.
 
+## The LangGraph agent in AI Chat (1.92.0)
+
+Tick **🤖 Agentic**. **🕸 LangGraph** is ticked already (since 1.92.1); untick it and the older agent runs.
+
+```
+question -> model -> tools -> model ... -> answer
+                       |
+                a change is proposed
+                       v
+                 your Approve  ->  apply  ->  check on the device  ->  model -> answer
+```
+
+- **A change that waits for Approve is saved.** Reload the page or restart the app: AI Chat shows "A change still waits for your decision"
+  with **Open it**. It waits 12 hours, and it can be approved once. Saved in `~/.hitech_automation_ai/agent_paused/`, without the login
+  that you typed on the page.
+- **The change is checked.** After Approve the app itself reads the device again and compares it with the change. ✅ all of it is there,
+  ❌ something is missing (the lines say what), ℹ️ it cannot decide (CLI short forms, defaults, passwords). After ❌ the AI may propose a
+  correction, three times at most, and each one waits for your Approve.
+- **The transport is kept.** Name RESTCONF, CLI or NETCONF in your question; without a name it is NETCONF. The AI gets only those tools for changes.
+- **Whole sections are safe**: the AI cannot delete or replace all interfaces, all of `router`, `vrf` and so on, only one entry of them.
+- **Nexus too** (1.92.2): NETCONF, RESTCONF and CLI, tried on nx9K73 with NX-OS 10.4. A CLI change is saved to startup only when you ask for it.
+- Needs the package `langgraph` (`pip install -r requirements-ai.txt`). Without it the tick box is not shown.
+
 ## Configure from AI Chat: NETCONF, RESTCONF or CLI (1.89.0)
 
 Say the way in your question; without it NETCONF is used. Every change waits for **Approve**, and only for devices with `read_only: false`.

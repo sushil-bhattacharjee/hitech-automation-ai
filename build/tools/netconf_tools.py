@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from llm_providers import ToolDefinition
-from tools import audit, inventory
+from tools import audit, inventory, nxos
 
 log = logging.getLogger("agent.netconf")
 
@@ -644,6 +644,9 @@ def _sync_get_state(d: inventory.Device, filter_type: str, subtree_xml: str, xpa
 def _sync_validate(d: inventory.Device, config_xml: str) -> str:
     """Validate by uploading to the candidate datastore and calling validate."""
     def _op(m):
+        if not any(str(c).split("?")[0].endswith((":candidate:1.0", ":candidate")) for c in m.server_capabilities):   # 1.92.1
+            return ("not checked: this device has no candidate datastore, which is normal for IOS XE. "
+                    "Go on with propose_edit_config; it writes to the running configuration after the user's approval.")
         # Locking candidate is best-practice; ignore failure (some devices don't support it)
         try:
             m.lock("candidate")
@@ -816,14 +819,34 @@ async def tool_get_state(args: dict) -> str:
     return f"[RAW_XML_OUTPUT device={d.name} op=get-state filter={filter_type}]\n{truncated}\n[END_RAW_XML_OUTPUT]"
 
 
+def _right_config(config_xml: str) -> str:
+    """1.92.2: <config> belongs to NETCONF. A model sometimes gives it the namespace of the device's model: put that right."""
+    from lxml import etree
+    config_xml = re.sub(r"http://cisco\.com/ns/yang/cisco-nx-os-device", "http://cisco.com/ns/yang/cisco-nx-os-device", config_xml, flags=re.I)
+    try:
+        root = etree.fromstring(config_xml.strip().encode())
+    except etree.XMLSyntaxError:
+        return config_xml
+    base = "urn:ietf:params:xml:ns:netconf:base:1.0"
+    if _ln(root) != "config" or etree.QName(root).namespace in (None, base):
+        return config_xml
+    new = etree.Element(f"{{{base}}}config", nsmap={None: base})
+    for c in list(root):
+        new.append(c)
+    etree.cleanup_namespaces(new)
+    return etree.tostring(new, encoding="unicode")
+
+
 async def tool_validate_config_xml(args: dict) -> str:
     d, err = _resolve_device(args.get("device_name", ""))
     if err:
         return f"[error] {err}"
 
-    config_xml = args.get("config_xml", "")
+    config_xml = _right_config(args.get("config_xml", ""))
     if not config_xml.strip():
         return "[error] config_xml is required"
+    if nxos.is_nexus(d) and (why := nxos.wrong_xml(config_xml)):         # 1.92.2: say how, before the device says no
+        return why
 
     audit.log_event("tool_call", tool="validate_config_xml", device=d.name)
 
@@ -838,7 +861,7 @@ async def tool_validate_config_xml(args: dict) -> str:
 
 # 1.89.0: the diff in the approval window shows only the part of the config that the payload touches, before and after the merge.
 # Before, the payload was compared with the whole running config, so everything looked as if it would be removed.
-_XML_KEYS = ("name", "id", "vrf-name", "number", "seq", "sequence", "prefix", "area-id")
+_XML_KEYS = ("name", "id", "vrf-name", "number", "seq", "sequence", "prefix", "area-id", "addr", "fabEncap")
 
 
 def _ln(e) -> str:
@@ -921,13 +944,40 @@ def _merge_diff(current_xml: str, config_xml: str) -> str:
     return _make_simple_diff(text(cur), text(after))
 
 
+# 1.92.1: a small model once proposed to delete native/interface, all interfaces, to remove one loopback. Whole sections like these
+# are never deleted or replaced by the AI; one entry of them is.
+WHOLE_SECTIONS = {"native", "System", "interface", "interfaces", "router", "routing", "network-instances", "vrf", "vlan", "ip", "ipv6",
+                  "line", "username", "aaa", "crypto", "access-list", "route-map", "prefix-lists"}
+
+
+def whole_section(what: str) -> str:
+    return (f"refused: this deletes or replaces the whole section {what!r} of the device, not one entry. Name the one entry with its key, "
+            "e.g. Loopback 177 only. If the user really wants the whole section gone, tell them to do it on the device.")
+
+
+def _too_much_xml(config_xml: str) -> str:
+    from lxml import etree
+    try:
+        root = etree.fromstring(config_xml.encode("utf-8"))
+    except etree.XMLSyntaxError:
+        return ""                                       # the device says what is wrong with it
+    for e in root.iter():
+        if any(k.endswith("operation") and v in ("remove", "delete", "replace") for k, v in e.attrib.items()) and _xml_key(e) is None:
+            above = _ln(e.getparent()) if e.getparent() is not None else ""
+            if _ln(e).endswith("-items") and not any(_xml_key(a) is not None for a in e.iterancestors() if isinstance(a.tag, str)):
+                return whole_section(_ln(e))              # a Nexus: all loopbacks, all VLANs ...
+            if (_ln(e) in WHOLE_SECTIONS and above in ("config", "", "native", "System")) or (above in ("interface", "interfaces") and _ln(e)[:1].isupper()):
+                return whole_section(_ln(e))
+    return ""
+
+
 async def tool_propose_edit_config(args: dict) -> dict:
     """Stage an edit-config; return APPROVAL_PENDING marker for the agent loop."""
     d, err = _resolve_device(args.get("device_name", ""))
     if err:
         return {"error": err}
 
-    config_xml = (args.get("config_xml") or "").strip()
+    config_xml = _right_config((args.get("config_xml") or "").strip())
     summary = (args.get("summary") or "").strip()
 
     if not config_xml:
@@ -940,6 +990,11 @@ async def tool_propose_edit_config(args: dict) -> dict:
                 f"read_only: false for this device."
             )
         }
+
+    if nxos.is_nexus(d) and (why := nxos.wrong_xml(config_xml)):         # 1.92.2
+        return {"error": why}
+    if why := _too_much_xml(config_xml):
+        return {"error": why}
 
     # Fetch current config (best effort) for the diff display
     try:

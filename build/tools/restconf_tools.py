@@ -36,7 +36,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from tools import inventory, audit
+from tools import inventory, audit, nxos
 
 log = logging.getLogger(__name__)
 
@@ -327,7 +327,7 @@ async def tool_restconf_get(args: dict) -> str:
 
     headers = {
         "Authorization": _basic_auth(d.username, d.password),
-        "Accept": "application/yang-data+json",
+        "Accept": nxos.media(d),
     }
     audit.log_event("tool_call", tool="restconf_get",
                     device=d.name, yang_path=yang_path)
@@ -366,10 +366,12 @@ async def tool_restconf_list_capabilities(args: dict) -> str:
     if err:
         return f"[error] {err}"
 
+    if nxos.is_nexus(d):                                  # 1.92.2: it has no module list worth reading
+        return "This device is a Nexus: use its own model, Cisco-NX-OS-device." + nxos.HINT
     url = _restconf_url(d, "ietf-yang-library:modules-state")
     headers = {
         "Authorization": _basic_auth(d.username, d.password),
-        "Accept": "application/yang-data+json",
+        "Accept": nxos.media(d),
     }
     audit.log_event("tool_call", tool="restconf_list_capabilities", device=d.name)
 
@@ -405,7 +407,7 @@ async def _current_json(d, yang_path: str) -> str:
     """GET the target now and return it as indented JSON (or a short note)."""
     headers = {
         "Authorization": _basic_auth(d.username, d.password),
-        "Accept": "application/yang-data+json",
+        "Accept": nxos.media(d),
     }
     try:
         status, body = await _http_request("GET", _restconf_url(d, yang_path), headers,
@@ -422,6 +424,17 @@ async def _current_json(d, yang_path: str) -> str:
         return body
 
 
+async def _nexus_now(d, yang_path: str, json_payload: str) -> str:
+    """1.92.2: what the entries of a PATCH hold now, as JSON {path: content}."""
+    out = {}
+    for p, _ in nxos.parts(yang_path, json.loads(json_payload)):
+        try:
+            out[p] = nxos.inside(p, json.loads(await _current_json(d, p)))
+        except ValueError:
+            out[p] = {}
+    return json.dumps(out, indent=2)
+
+
 def _json_diff(old: str, new: str, max_lines: int = 200) -> str:
     """Unified diff of two pretty JSON texts (current -> proposed)."""
     import difflib
@@ -433,7 +446,7 @@ def _json_diff(old: str, new: str, max_lines: int = 200) -> str:
     return "\n".join(out) if out else "(no differences: the device already has this)"
 
 
-_LIST_KEYS = ("name", "id", "number", "vrf", "vrf-name", "prefix", "seq", "sequence", "ip", "neighbor-id", "area-id", "index")
+_LIST_KEYS = ("name", "id", "number", "vrf", "vrf-name", "prefix", "seq", "sequence", "ip", "neighbor-id", "area-id", "index", "addr", "fabEncap")
 
 
 def _bare(k: str) -> str:
@@ -484,6 +497,51 @@ def _after_merge(current_text: str, payload: str, method: str) -> str:
         return ""
 
 
+def mend_json(text: str) -> str:
+    """1.92.1: small models forget a closing bracket, or add one. The text with the right brackets, '' if that is not enough."""
+    out, open_, in_text, i = [], [], False, 0
+    while i < len(text):
+        c = text[i]
+        if in_text:
+            if c == "\\":
+                nxt = text[i + 1:i + 2]
+                out.append(c + nxt if nxt in '"\\/bfnrtu' else nxt)      # \: is no JSON
+                i += 2
+                continue
+            in_text = c != '"'
+        elif c == '"':
+            in_text = True
+        elif c in "{[":
+            open_.append("}" if c == "{" else "]")
+        elif c in "}]":
+            if c not in open_:                                # one too many
+                i += 1
+                continue
+            while open_[-1] != c:                             # forgotten before this one
+                out.append(open_.pop())
+            open_.pop()
+        out.append(c)
+        i += 1
+    done = "".join(out) + "".join(reversed(open_))
+    try:
+        json.loads(done)
+        return done
+    except ValueError:
+        return ""
+
+
+def _too_much(yang_path: str) -> str:
+    """1.92.1: no DELETE or PUT of a whole section, e.g. native/interface or native/interface/Loopback (see netconf_tools)."""
+    from tools.netconf_tools import WHOLE_SECTIONS, whole_section
+    parts = [_bare(x) for x in yang_path.split("?")[0].strip("/").split("/") if x]
+    if not parts or "=" in yang_path:
+        return "" if parts else whole_section("/")
+    if parts[-1].endswith("-items") or parts[-1].endswith("-list"):       # a Nexus: all loopbacks, all VLANs ...
+        return whole_section(yang_path)
+    a_type = len(parts) >= 2 and parts[-2] in ("interface", "interfaces")
+    return whole_section(yang_path) if len(parts) <= 3 and (parts[-1] in WHOLE_SECTIONS or a_type) else ""
+
+
 async def _propose_write(args: dict, method: str) -> dict:
     """Shared core for propose_restconf_post/put/patch/delete."""
     d, err = _resolve_device(args.get("device_name", ""))
@@ -503,21 +561,34 @@ async def _propose_write(args: dict, method: str) -> dict:
     if not summary:
         return {"_error": "summary is required (one-sentence description)"}
 
+    if nxos.is_nexus(d) and (why := nxos.wrong_path(yang_path)):
+        return {"_error": why}
+    if method in ("DELETE", "PUT") and (why := _too_much(yang_path)):
+        return {"_error": why}
+
     # Validate JSON for non-DELETE
     if method != "DELETE":
         try:
             json.loads(json_payload)
         except json.JSONDecodeError as e:
-            return {"_error": f"json_payload is not valid JSON: {e}"}
+            json_payload = mend_json(json_payload)            # the user sees the result before Approve
+            if not json_payload:
+                return {"_error": f"json_payload is not valid JSON: {e}"}
 
     # 1.74.1: pretty payload + diff (current -> proposed) for the approval modal,
     # like NETCONF's propose_edit_config. Best effort: a failed GET never blocks.
     pretty_payload = ""
     if method != "DELETE":
+        if nxos.is_nexus(d):
+            json_payload = nxos.body(yang_path, json_payload)
         pretty_payload = json.dumps(json.loads(json_payload), indent=2)
-    current_text = await _current_json(d, yang_path)
+    nexus_merge = nxos.is_nexus(d) and method == "PATCH"
+    current_text = await (_nexus_now(d, yang_path, json_payload) if nexus_merge else _current_json(d, yang_path))
     proposed_text = "(resource removed)" if method == "DELETE" else pretty_payload
-    if method in ("PATCH", "POST"):               # 1.89.0: they only add and change; the rest of the resource stays
+    if nexus_merge:
+        now = json.loads(current_text)
+        proposed_text = json.dumps({p: _merge(now[p], v) for p, v in nxos.parts(yang_path, json.loads(json_payload))}, indent=2)
+    elif method in ("PATCH", "POST"):               # 1.89.0: they only add and change; the rest of the resource stays
         proposed_text = _after_merge(current_text, json_payload, method) or proposed_text
     diff_text = _json_diff(current_text, proposed_text)
 
@@ -584,8 +655,8 @@ async def tool_apply_restconf_change(args: dict) -> str:
     url = _restconf_url(d, p.yang_path)
     headers = {
         "Authorization": _basic_auth(d.username, d.password),
-        "Accept": "application/yang-data+json",
-        "Content-Type": "application/yang-data+json",
+        "Accept": nxos.media(d),
+        "Content-Type": nxos.media(d),
     }
     body = p.json_payload if p.method != "DELETE" else None
 

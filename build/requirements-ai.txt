@@ -6,3 +6,4 @@
 
 chromadb>=0.5      # vector store for the RAG corpus
 anthropic>=0.40    # Claude provider (Ollama needs no extra package)
+langgraph>=1.2,<2   # 1.92.0: the LangGraph agent (tick box in AI Chat)

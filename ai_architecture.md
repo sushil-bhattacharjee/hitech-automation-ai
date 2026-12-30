@@ -99,6 +99,8 @@ Agentic = the LLM chooses tools, sees results, and iterates. Four pieces, strict
 | `build/tools/definitions.py` + schemas in `netconf_tools.py`, `restconf_tools.py` | What the agent is allowed to do — 18 `ToolDefinition`s (name + description + JSON schema). The descriptions are treated as first-class API docs: they carry usage order, warnings (unprefixed XPath!), and device_name discipline, because description quality directly sets agent accuracy. |
 | `build/tools/executor.py` (436 ln) | Dispatch: `execute_tool(call, ctx)` routes a `ToolCall` to its handler, returns `(result_text, is_error)`. Errors come back as data so the agent self-corrects instead of crashing. Intercepts `APPROVAL_PENDING` from propose_* tools and pauses the run. |
 | `build/main.py` | Wiring + the brain's constitution: `AGENT_SYSTEM_PROMPT` (tool principles, NETCONF-vs-RESTCONF-vs-CLI transport choice, xpath-vs-subtree filter choice, RAW output markers). Endpoints: `/api/chat-agent`, `/api/agent-cancel`, `/api/agent/approve`, `/api/agent/audit`. |
+| `build/agent_graph.py` | The same agent as a LangGraph graph (1.92.0, tick box 🕸 LangGraph): nodes model, tools, approval, apply, verify. A waiting approval is saved on disk |
+| `build/tools/verify.py` | Reads the device again after an approved change and compares it with the change, without AI |
 
 ## 03 · How the LLM is connected
 

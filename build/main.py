@@ -42,7 +42,7 @@ import os
 import re
 import sys
 import uuid
-from typing import Optional
+from typing import Literal, Optional
 
 import httpx
 import yaml
@@ -81,6 +81,7 @@ try:
     from llm_providers.google_provider import GOOGLE_MODELS
     from llm_providers.ollama_provider import set_runtime_num_ctx  # v1.10.0 (issue-5)
     import agent as agent_mod
+    import agent_graph                          # 1.92.0; LangGraph itself is imported at its first run
     LLM_AVAILABLE = True
 except Exception as _e:                       # anthropic missing, etc.
     AnthropicProvider = None
@@ -95,7 +96,7 @@ except Exception as _e:                       # anthropic missing, etc.
     def set_runtime_num_ctx(*_a, **_kw):
         return None
 
-    agent_mod = None
+    agent_mod = agent_graph = None
     LLM_AVAILABLE = False
     if not AI_IMPORT_ERROR:
         AI_IMPORT_ERROR = f"{type(_e).__name__}: {_e}"
@@ -105,7 +106,7 @@ AI_AVAILABLE = LLM_AVAILABLE and RAG_AVAILABLE
 from tools import DeviceContext
 
 # ----------------------------- version ----------------------------- #
-APP_VERSION = "hitech_automation_ai.1.91.4"
+APP_VERSION = "hitech_automation_ai.1.92.2"
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, StrictUndefined, TemplateSyntaxError
@@ -402,6 +403,7 @@ class ChatAgentRequest(BaseModel):
     use_rag: bool = False                 # v1.8.0: auto-prepend top-K corpus chunks
     num_ctx: int = Field(default=0, ge=0, le=131072)  # v1.10.0 (issue-5)
     run_id: Optional[str] = None          # v1.8.0: caller-provided id for cancel/SSE
+    engine: Literal["loop", "graph"] = "loop"   # 1.92.0: "graph" = the LangGraph agent (agent_graph.py)
 
 
 class AgentCancelRequest(BaseModel):
@@ -1443,6 +1445,9 @@ async def api_chat_agent(req: ChatAgentRequest):
         except Exception as e:
             log.warning("agent: RAG pre-fetch failed, continuing without: %s", e)
 
+    from tools import nxos                                   # 1.92.2: how a Nexus is different, only when the question is about one
+    system_prompt += nxos.hint_for(" ".join(m.content for m in req.messages if m.role == "user"))
+
     # v1.8.0 — caller-provided run_id (or generate one). The UI uses it
     # to drive the cancel button and SSE correlation.
     import uuid as _uuid
@@ -1455,8 +1460,11 @@ async def api_chat_agent(req: ChatAgentRequest):
         req.use_rag, run_id,
     )
 
+    if req.engine == "graph" and not agent_graph.available():
+        raise HTTPException(400, "LangGraph is not installed here: pip install -r requirements-ai.txt, or untick LangGraph.")
+    engine = agent_graph if req.engine == "graph" else agent_mod
     try:
-        result = await agent_mod.run_agent(
+        result = await engine.run_agent(
             provider=provider,
             model=req.model,
             user_messages=history,
@@ -1465,6 +1473,7 @@ async def api_chat_agent(req: ChatAgentRequest):
             max_iterations=req.max_iterations,
             max_tokens=req.max_tokens,
             external_run_id=run_id,
+            **({"num_ctx": req.num_ctx} if engine is agent_graph else {}),
         )
     except ProviderError as e:
         raise HTTPException(e.status_code, str(e))
@@ -1665,11 +1674,28 @@ async def api_agent_approve(req: AgentApproveRequest):
         raise HTTPException(400, "run_id is required")
 
     try:
-        result = await agent_mod.continue_agent(req.run_id, req.approved, req.reason)
+        if agent_graph.is_waiting(req.run_id):             # 1.92.0
+            result = await agent_graph.continue_agent(req.run_id, req.approved, req.reason, _provider_again)
+        else:
+            result = await agent_mod.continue_agent(req.run_id, req.approved, req.reason)
     except ProviderError as e:
         raise HTTPException(e.status_code, str(e))
 
     return agent_mod.result_to_dict(result)
+
+
+def _provider_again(model: str, num_ctx: int):
+    """1.92.0: the provider of a run that goes on after a restart."""
+    set_runtime_num_ctx(num_ctx)
+    return _resolve_provider(model)
+
+
+@app.get("/api/agent/waiting")
+async def api_agent_waiting():
+    """1.92.0: is the LangGraph agent there, and which of its changes wait for Approve (they survive a restart)."""
+    if agent_graph is None:
+        return {"graph": False, "waiting": []}
+    return {"graph": agent_graph.available(), "waiting": agent_graph.waiting()}
 
 
 @app.get("/api/agent/proposals")
