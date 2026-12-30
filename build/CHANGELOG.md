@@ -1,3 +1,8 @@
+## hitech_automation_ai.1.95.2 — 2026-12-31
+
+- Public site: **AI Chat is cheaper**, about 24 %: the margin on every model (Claude and gpt-oss-120b) is 15 % instead of 35 %. The smallest charge
+  stays 1 cent per reply.
+
 ## hitech_automation_ai.1.95.1 — 2026-12-31
 
 - **NETCONF-YANG: saved filters are shown one element per line**, so parent and child are easy to see. The payload is now the
